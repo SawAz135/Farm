@@ -1945,10 +1945,10 @@ end
 
 return Lobby
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">BuildReception</string><ProtectedString name="Source"><![CDATA[-- BuildReception (ModuleScript dans ServerScriptService > Build)
--- La réception, version agrandie et vieillie : grande salle en bois sculpté qui s'étend
--- derrière le hall, colonnes, poutre à denticules, long comptoir orné, grand casier à clés,
--- lampe de banquier, lustres en verre dépoli.
--- Le comptoir porte la touche E (RoomPrompt) et l'écran du registre.
+-- La réception, version "luxe vieilli" : grande salle au plafond à caissons,
+-- boiseries sculptées, papier peint damassé, cheminée avec feu, lustres à bras,
+-- comptoir orné, grand casier à clés surmonté d'une horloge, bibliothèque, coffre-fort...
+-- Le comptoir porte la touche E (RoomPrompt) et l'écran du registre (ne pas renommer).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -1958,88 +1958,368 @@ local Kit = require(script.Parent:WaitForChild("BuildKit"))
 local C = Kit.Colors
 local FH = Config.Layout.FloorHeight
 
-local AH = 11.5 -- hauteur intérieure de la salle
+local AH = 14.5 -- hauteur intérieure de la salle (avant : 11.5)
+local OH = 11.5 -- hauteur de l'ouverture sur le hall (colonnes, poutre, enseigne)
 local XE, XW = -7.5, -34 -- murs est et ouest de la salle (x)
 local CX = (XE + XW) / 2 -- centre de la salle (x) : -20.75
 local ZBACK = 13.5 -- mur du fond (z)
 local ZMID = 3.75 -- centre des murs latéraux (z)
-local SHIFT = 7 -- décalage du meuble du fond par rapport à l'ancienne version
+local SHIFT = 7 -- position du meuble du fond
 local OC = -14.5 -- centre de l'ouverture sur le hall
-local TOP = FH + 3.0 -- dessus du comptoir (bas : on voit le client en entier)
+local TOP = FH + 3.0 -- dessus du comptoir
+
+-- faces intérieures des murs
+local WI = XW + 0.5 -- mur ouest  : -33.5
+local EI = XE - 0.5 -- mur est    : -8
+local ZF = -5.0 -- mur avant
+local ZB = 13.0 -- mur du fond
+local CEIL = FH + AH -- dessous du plafond
+
+local GOLD = Color3.fromRGB(176, 132, 52)
+local DARK = Color3.fromRGB(20, 14, 11)
+local BRASS = C.Brass
+local WOOD = Enum.Material.Wood
+local METAL = Enum.Material.Metal
+local NEON = Enum.Material.Neon
 
 local Reception = {}
 
-local function buildAlcove(f)
-	-- Sol et murs
-	Kit.part(f, "AlcoveFloor", Vector3.new(27.5, 1, 19), Vector3.new(CX, FH - 0.5, 4), Color3.fromRGB(44, 28, 18), Enum.Material.WoodPlanks)
-	Kit.part(f, "AlcoveWestWall", Vector3.new(1, AH, 18.5), Vector3.new(XW, FH + AH / 2, ZMID), Color3.fromRGB(104, 48, 54), Enum.Material.SmoothPlastic)
-	Kit.part(f, "AlcoveWestWainscot", Vector3.new(0.3, 3.6, 18), Vector3.new(XW + 0.65, FH + 1.8, ZMID), C.DarkWood, Enum.Material.Wood)
-	Kit.part(f, "AlcoveWestRail", Vector3.new(0.4, 0.3, 18), Vector3.new(XW + 0.7, FH + 3.7, ZMID), C.Gold, Enum.Material.Metal)
-	Kit.part(f, "AlcoveEastWall", Vector3.new(1, AH, 18.5), Vector3.new(XE, FH + AH / 2, ZMID), Color3.fromRGB(40, 26, 17), Enum.Material.Wood)
-	Kit.raisedPanels(f, "z", XE - 0.5, -4, 12.4, FH + 3, 4.4, -1, C.MidWood, 2.2, 0.6)
-	Kit.raisedPanels(f, "z", XE - 0.5, -4, 12.4, FH + 8, 4, -1, C.MidWood, 2.2, 0.6)
-	Kit.part(f, "AlcoveBackWall", Vector3.new(27.5, AH, 1), Vector3.new(CX, FH + AH / 2, ZBACK), Color3.fromRGB(40, 26, 17), Enum.Material.Wood)
-	Kit.part(f, "AlcoveFrontWall", Vector3.new(11.5, AH, 1), Vector3.new(-28.75, FH + AH / 2, -5.5), C.DarkWood, Enum.Material.Wood)
-	Kit.part(f, "AlcoveCeiling", Vector3.new(27, 0.6, 19), Vector3.new(CX, FH + AH + 0.3, 4), C.DarkWood, Enum.Material.Wood)
-	for _, z in ipairs({ -2, 3, 8 }) do
-		Kit.part(f, "AlcoveBeam", Vector3.new(27, 0.5, 0.8), Vector3.new(CX, FH + AH - 0.25, z), C.MidWood, Enum.Material.Wood)
+---------------------------------------------------------------------------
+-- Petits outils
+---------------------------------------------------------------------------
+
+local function part(f, name, size, where, color, mat)
+	return Kit.part(f, name, size, where, color, mat)
+end
+
+-- Cylindre dont l'axe est le long de Z (pour les cadrans, les cercles sur un mur du fond)
+local function discZ(f, name, thick, diameter, pos, color, mat)
+	local cf = CFrame.new(pos) * CFrame.Angles(0, math.pi / 2, 0)
+	local p = Kit.part(f, name, Vector3.new(thick, diameter, diameter), cf, color, mat)
+	p.Shape = Enum.PartType.Cylinder
+	return p
+end
+
+-- Papier peint damassé : une plaque fine avec un motif de losanges
+-- cf : CFrame dont la face "Front" regarde vers l'intérieur de la salle
+local function damask(f, name, cf, w, h, base, c1, c2)
+	local p = Kit.part(f, name, Vector3.new(w, h, 0.06), cf, base)
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "Damask"
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(w * 16, h * 16)
+	gui.LightInfluence = 1
+	gui.Parent = p
+
+	local cols = math.max(1, math.floor(w / 2.6))
+	local rows = math.max(1, math.floor(h / 2.6))
+	for r = 0, rows - 1 do
+		for c = 0, cols - 1 do
+			local x = (c + 0.5 + (r % 2) * 0.5) / (cols + 0.5)
+			local y = (r + 0.5) / rows
+			Kit.frame(gui, { Color = c1, Position = UDim2.fromScale(x, y), Size = UDim2.fromOffset(30, 30), Rotation = 45 })
+			Kit.frame(gui, { Color = c2, Position = UDim2.fromScale(x, y), Size = UDim2.fromOffset(18, 18), Rotation = 45 })
+			Kit.frame(gui, { Color = c1, Position = UDim2.fromScale(x, y), Size = UDim2.fromOffset(7, 7), Round = true })
+			-- petit losange entre les motifs
+			Kit.frame(gui, { Color = c2, Position = UDim2.fromScale(x + 0.5 / (cols + 0.5), y + 0.5 / rows), Size = UDim2.fromOffset(9, 9), Rotation = 45 })
+		end
 	end
+	return p
+end
 
-	-- Vieux tapis de la salle
-	Kit.part(f, "AlcoveRugBorder", Vector3.new(17, 0.1, 9), Vector3.new(CX, FH + 0.05, 4), Color3.fromRGB(40, 12, 12), Enum.Material.Fabric)
-	for i, dx in ipairs({ -4, 4 }) do
-		Kit.carpetTile(f, "AlcoveRug" .. i, Vector3.new(CX + dx, FH + 0.1, 4), 8)
-	end
-
-	-- Plaque « 35 » et cadres sur le mur rose
-	local plaque = Kit.part(f, "Plaque35", Vector3.new(0.1, 1.6, 1.2), Vector3.new(XW + 0.55, FH + 6.2, 0), Color3.fromRGB(214, 208, 194))
-	Kit.label(plaque, "PlaqueGui", Enum.NormalId.Right, "35", Color3.fromRGB(150, 32, 32), 60, Enum.Font.GothamBold)
-	Kit.painting(f, Vector3.new(XW + 0.7, FH + 7, 4.5), Vector3.new(1, 0, 0), 2.4, 3, 21)
-	Kit.painting(f, Vector3.new(XW + 0.7, FH + 7, 9), Vector3.new(1, 0, 0), 3.4, 4.4, 22)
-
-	-- Colonnes sculptées de chaque côté de l'ouverture
-	for _, x in ipairs({ -21.7, -7.7 }) do
-		Kit.part(f, "ColumnBase", Vector3.new(1.4, 0.6, 1.4), Vector3.new(x, FH + 0.3, -6.45), C.MidWood, Enum.Material.Wood)
-		Kit.part(f, "ColumnShaft", Vector3.new(0.9, AH - 1.3, 0.9), Vector3.new(x, FH + 0.6 + (AH - 1.3) / 2, -6.45), C.DarkWood, Enum.Material.Wood)
-		Kit.part(f, "ColumnRing", Vector3.new(1.1, 0.25, 1.1), Vector3.new(x, FH + 3.4, -6.45), C.Gold, Enum.Material.Metal)
-		Kit.part(f, "ColumnRing", Vector3.new(1.1, 0.25, 1.1), Vector3.new(x, FH + 8.2, -6.45), C.Gold, Enum.Material.Metal)
-		Kit.part(f, "ColumnCapital", Vector3.new(1.5, 0.7, 1.5), Vector3.new(x, FH + AH - 0.35, -6.45), C.MidWood, Enum.Material.Wood)
-	end
-
-	-- Poutre sculptée avec denticules et bandeau doré
-	Kit.part(f, "Header", Vector3.new(15.2, 1.3, 1.3), Vector3.new(OC, FH + AH + 0.5, -6.4), C.DarkWood, Enum.Material.Wood)
-	Kit.part(f, "HeaderStrip", Vector3.new(14.2, 0.35, 0.15), Vector3.new(OC, FH + AH + 0.7, -7.1), C.Gold, Enum.Material.Metal)
-	for i = 0, 28 do
-		Kit.part(f, "Dentil", Vector3.new(0.35, 0.35, 0.35), Vector3.new(OC - 7 + i * 0.5, FH + AH - 0.3, -6.8), C.MidWood, Enum.Material.Wood)
-	end
-	local sign = Kit.part(f, "ReceptionSign", Vector3.new(5.6, 0.8, 0.1), Vector3.new(OC, FH + AH + 0.3, -7.1), Color3.fromRGB(18, 30, 24))
-	Kit.label(sign, "SignGui", Enum.NormalId.Front, "RÉCEPTION", C.Gold, 60)
-
-	-- Lustres en verre dépoli
-	for _, x in ipairs({ CX - 6, CX, CX + 6 }) do
-		Kit.cylinder(f, "PendantChain", 1.5, 0.1, Vector3.new(x, FH + AH - 0.75, 2), C.Brass, Enum.Material.Metal)
-		Kit.cylinder(f, "PendantCap", 0.35, 0.9, Vector3.new(x, FH + AH - 1.7, 2), C.Brass, Enum.Material.Metal)
-		local globe = Kit.ball(f, "PendantGlobe", 1.7, Vector3.new(x, FH + AH - 2.7, 2), C.Cream, Enum.Material.Neon)
-		Kit.light(globe, 20, 1, C.Warm)
+-- Lampe d'applique (bras laiton, tulipe en verre, ampoule bougie)
+-- side : +1 si le mur est à l'ouest (la lampe regarde vers +x), -1 si le mur est à l'est
+local function sconce(f, x, y, z, side, withLight)
+	part(f, "SconcePlate", Vector3.new(0.12, 1.4, 0.5), Vector3.new(x, y, z), BRASS, METAL)
+	part(f, "SconceArm", Vector3.new(0.6, 0.14, 0.14), Vector3.new(x + side * 0.35, y - 0.2, z), BRASS, METAL)
+	Kit.cylinder(f, "SconceCup", 0.3, 0.5, Vector3.new(x + side * 0.65, y - 0.1, z), BRASS, METAL)
+	local bulb = Kit.part(f, "SconceBulb", Vector3.new(0.3, 0.7, 0.3), Vector3.new(x + side * 0.65, y + 0.35, z), C.Cream, NEON)
+	local shade = Kit.cylinder(f, "SconceShade", 0.9, 0.8, Vector3.new(x + side * 0.65, y + 0.45, z), Color3.fromRGB(230, 200, 150), Enum.Material.Glass)
+	shade.Transparency = 0.45
+	if withLight then
+		Kit.light(bulb, 13, 0.55, C.Warm)
 	end
 end
 
-local function buildRack(f)
-	-- Meuble du fond : grand casier à clés (26 colonnes x 11 rangées) au-dessus d'une armoire
-	local z = SHIFT
-	Kit.part(f, "RackFrame", Vector3.new(17, 8.4, 0.5), Vector3.new(CX, FH + 6.5, 5.75 + z), C.DarkWood, Enum.Material.Wood)
-	for _, dx in ipairs({ -8.8, 8.8 }) do
-		Kit.part(f, "RackPost", Vector3.new(0.6, 8.6, 0.8), Vector3.new(CX + dx, FH + 6.5, 5.6 + z), C.MidWood, Enum.Material.Wood)
+-- Lumière de tableau (barre en laiton + liseré chaud)
+local function pictureLight(f, x, y, z, side, w)
+	part(f, "PictureLightBar", Vector3.new(0.25, 0.14, w * 0.55), Vector3.new(x + side * 0.25, y, z), BRASS, METAL)
+	part(f, "PictureLightGlow", Vector3.new(0.1, 0.07, w * 0.5), Vector3.new(x + side * 0.3, y - 0.08, z), C.Cream, NEON)
+	for _, dz in ipairs({ -0.2, 0.2 }) do
+		part(f, "PictureLightArm", Vector3.new(0.3, 0.1, 0.1), Vector3.new(x + side * 0.1, y - 0.02, z + dz * w), BRASS, METAL)
 	end
-	Kit.part(f, "RackTop", Vector3.new(18, 0.7, 1), Vector3.new(CX, FH + 11.05, 5.5 + z), C.MidWood, Enum.Material.Wood)
-	Kit.part(f, "RackTopStrip", Vector3.new(17, 0.25, 0.1), Vector3.new(CX, FH + 10.75, 5 + z), C.Gold, Enum.Material.Metal)
-	Kit.part(f, "Cabinet", Vector3.new(17.6, 2.3, 1.4), Vector3.new(CX, FH + 1.15, 5.3 + z), C.DarkWood, Enum.Material.Wood)
-	for i = -2, 2 do
-		Kit.part(f, "CabinetPanel", Vector3.new(3, 1.6, 0.1), Vector3.new(CX + i * 3.4, FH + 1.2, 4.55 + z), C.MidWood, Enum.Material.Wood)
-		Kit.part(f, "CabinetKnob", Vector3.new(0.3, 0.3, 0.2), Vector3.new(CX + i * 3.4, FH + 1.2, 4.45 + z), C.Brass, Enum.Material.Metal)
+end
+
+local function chandelier(f, x, z)
+	local top = CEIL
+	-- rosace au plafond
+	Kit.cylinder(f, "CeilingRose", 0.08, 3.4, Vector3.new(x, top - 0.06, z), C.DarkWood, WOOD)
+	Kit.cylinder(f, "CeilingRose", 0.08, 2.6, Vector3.new(x, top - 0.12, z), GOLD, METAL)
+	Kit.cylinder(f, "CeilingRose", 0.08, 1.8, Vector3.new(x, top - 0.18, z), Color3.fromRGB(150, 110, 70), WOOD)
+	-- chaîne et coupole
+	Kit.cylinder(f, "ChandChain", 3.0, 0.1, Vector3.new(x, top - 1.7, z), BRASS, METAL)
+	Kit.cylinder(f, "ChandCanopy", 0.35, 1.0, Vector3.new(x, top - 0.3, z), BRASS, METAL)
+	Kit.ball(f, "ChandHub", 0.9, Vector3.new(x, top - 3.3, z), BRASS, METAL)
+
+	-- globe central lumineux (porte la lumière)
+	local globe = Kit.ball(f, "PendantGlobe", 1.5, Vector3.new(x, top - 4.2, z), C.Cream, NEON)
+	Kit.light(globe, 22, 1.1, C.Warm)
+	Kit.part(f, "ChandFinial", Vector3.new(0.25, 0.7, 0.25), Vector3.new(x, top - 5.25, z), BRASS, METAL)
+	Kit.ball(f, "ChandFinialBall", 0.45, Vector3.new(x, top - 5.7, z), GOLD, METAL)
+
+	-- six bras avec bougies et pampilles en verre
+	local radius = 2.3
+	local ringY = top - 4.0
+	local pts = {}
+	for i = 0, 11 do
+		local a = i / 12 * math.pi * 2
+		pts[i + 1] = Vector3.new(x + math.cos(a) * radius, ringY, z + math.sin(a) * radius)
+	end
+	for i = 1, 12 do
+		local nxt = pts[i % 12 + 1]
+		Kit.beam(f, "ChandRing", pts[i], nxt, 0.12, BRASS, METAL)
+	end
+	for i = 0, 5 do
+		local a = i / 6 * math.pi * 2
+		local tip = Vector3.new(x + math.cos(a) * radius, ringY, z + math.sin(a) * radius)
+		Kit.beam(f, "ChandArm", Vector3.new(x, top - 3.4, z), tip, 0.14, BRASS, METAL)
+		Kit.cylinder(f, "ChandCup", 0.25, 0.4, tip + Vector3.new(0, 0.15, 0), BRASS, METAL)
+		Kit.cylinder(f, "ChandCandle", 0.7, 0.2, tip + Vector3.new(0, 0.6, 0), Color3.fromRGB(240, 232, 210), Enum.Material.SmoothPlastic)
+		Kit.ball(f, "ChandFlame", 0.32, tip + Vector3.new(0, 1.1, 0), C.Cream, NEON)
+		local drop = Kit.ball(f, "ChandDrop", 0.3, tip + Vector3.new(0, -0.45, 0), Color3.fromRGB(205, 225, 235), Enum.Material.Glass)
+		drop.Transparency = 0.3
+		Kit.part(f, "ChandDropWire", Vector3.new(0.04, 0.3, 0.04), tip + Vector3.new(0, -0.2, 0), BRASS, METAL)
+	end
+end
+
+local function pottedPalm(f, x, z)
+	Kit.cylinder(f, "PalmPot", 1.8, 2.0, Vector3.new(x, FH + 0.9, z), Color3.fromRGB(104, 58, 38), Enum.Material.Concrete)
+	Kit.cylinder(f, "PalmPotRim", 0.25, 2.3, Vector3.new(x, FH + 1.85, z), GOLD, METAL)
+	Kit.cylinder(f, "PalmPotBand", 0.15, 2.1, Vector3.new(x, FH + 0.9, z), GOLD, METAL)
+	Kit.cylinder(f, "PalmSoil", 0.2, 1.7, Vector3.new(x, FH + 1.9, z), Color3.fromRGB(34, 22, 16), Enum.Material.Ground)
+	Kit.cylinder(f, "PalmTrunk", 3.0, 0.35, Vector3.new(x, FH + 3.4, z), Color3.fromRGB(76, 52, 30), WOOD)
+	for i = 0, 7 do
+		local a = i / 8 * math.pi * 2
+		local tip = Vector3.new(x + math.cos(a) * 2.4, FH + 5.2 + (i % 2) * 0.8, z + math.sin(a) * 2.4)
+		Kit.beam(f, "PalmLeaf", Vector3.new(x, FH + 4.8, z), tip, 0.3, Color3.fromRGB(34, 78, 40), Enum.Material.Grass)
+		Kit.ball(f, "PalmLeafTip", 0.9, tip, Color3.fromRGB(40, 90, 46), Enum.Material.Grass)
+	end
+	Kit.ball(f, "PalmCrown", 1.6, Vector3.new(x, FH + 5.1, z), Color3.fromRGB(30, 70, 36), Enum.Material.Grass)
+end
+
+---------------------------------------------------------------------------
+-- La salle : sol, murs, plafond à caissons, moulures
+---------------------------------------------------------------------------
+
+local function buildShell(f)
+	-- Sol et murs
+	part(f, "AlcoveFloor", Vector3.new(27.5, 1, 19), Vector3.new(CX, FH - 0.5, 4), Color3.fromRGB(44, 28, 18), Enum.Material.WoodPlanks)
+	part(f, "AlcoveWestWall", Vector3.new(1, AH, 18.5), Vector3.new(XW, FH + AH / 2, ZMID), Color3.fromRGB(104, 48, 54), Enum.Material.SmoothPlastic)
+	part(f, "AlcoveWestWainscot", Vector3.new(0.3, 3.6, 18), Vector3.new(XW + 0.65, FH + 1.8, ZMID), C.DarkWood, WOOD)
+	part(f, "AlcoveWestRail", Vector3.new(0.4, 0.3, 18), Vector3.new(XW + 0.7, FH + 3.7, ZMID), C.Gold, METAL)
+	part(f, "AlcoveEastWall", Vector3.new(1, AH, 18.5), Vector3.new(XE, FH + AH / 2, ZMID), Color3.fromRGB(40, 26, 17), WOOD)
+	part(f, "AlcoveBackWall", Vector3.new(27.5, AH, 1), Vector3.new(CX, FH + AH / 2, ZBACK), Color3.fromRGB(40, 26, 17), WOOD)
+	part(f, "AlcoveFrontWall", Vector3.new(11.5, AH, 1), Vector3.new(-28.75, FH + AH / 2, -5.5), C.DarkWood, WOOD)
+	-- le mur avant doit monter aussi au-dessus de l'ouverture (le hall s'arrête à 13)
+	part(f, "AlcoveFrontUpper", Vector3.new(16.4, AH - 13, 1), Vector3.new(-15.2, FH + 13 + (AH - 13) / 2, -5.5), C.DarkWood, WOOD)
+
+	-- Panneaux en relief
+	Kit.raisedPanels(f, "z", XW + 0.8, -4.6, 12.6, FH + 1.9, 2.6, 1, C.MidWood, 2.3, 0.6) -- ouest, bas
+	Kit.raisedPanels(f, "z", XE - 0.5, -4, 12.4, FH + 3, 4.4, -1, C.MidWood, 2.2, 0.6)
+	Kit.raisedPanels(f, "z", XE - 0.5, -4, 12.4, FH + 8, 4, -1, C.MidWood, 2.2, 0.6)
+	Kit.raisedPanels(f, "z", XE - 0.5, -4, 12.4, FH + 11.9, 2.2, -1, C.MidWood, 2.2, 0.6) -- nouveau rang (plafond plus haut)
+	Kit.raisedPanels(f, "x", ZF, -33, -23.2, FH + 2.2, 3, 1, C.MidWood, 2.4, 0.5) -- mur avant gauche (bas)
+
+	-- Rails dorés sur le mur est et le mur avant
+	for _, y in ipairs({ FH + 5.6, FH + 10.35 }) do
+		part(f, "EastGoldRail", Vector3.new(0.14, 0.14, 18), Vector3.new(EI - 0.12, y, ZMID), GOLD, METAL)
+	end
+	part(f, "FrontGoldRail", Vector3.new(10, 0.14, 0.14), Vector3.new(-28.2, FH + 3.85, ZF + 0.12), GOLD, METAL)
+	part(f, "WestGoldRail", Vector3.new(0.14, 0.14, 18), Vector3.new(WI + 0.12, FH + 12.9, ZMID), GOLD, METAL)
+
+	-- Papier peint damassé (mur ouest et mur avant gauche)
+	damask(f, "WallpaperWest", CFrame.lookAt(Vector3.new(XW + 0.53, FH + 8.55, ZMID), Vector3.new(XW + 1.53, FH + 8.55, ZMID)), 18, 9.3, Color3.fromRGB(104, 48, 54), Color3.fromRGB(86, 34, 42), Color3.fromRGB(150, 98, 60))
+	damask(f, "WallpaperFront", CFrame.lookAt(Vector3.new(-28.25, FH + 8.6, ZF), Vector3.new(-28.25, FH + 8.6, ZF + 1)), 10.5, 9.4, Color3.fromRGB(24, 44, 34), Color3.fromRGB(18, 34, 26), Color3.fromRGB(120, 100, 52))
+
+	-- Plafond à caissons
+	part(f, "AlcoveCeiling", Vector3.new(27, 0.6, 19), Vector3.new(CX, CEIL + 0.3, 4), Color3.fromRGB(86, 62, 44), WOOD)
+	local zBeams = { 1, 7 }
+	local xBeams = { -28.4, -23.3, -18.2, -13.1 }
+	for _, z in ipairs(zBeams) do
+		part(f, "AlcoveBeam", Vector3.new(25.5, 0.7, 0.8), Vector3.new(CX, CEIL - 0.35, z), C.MidWood, WOOD)
+		part(f, "AlcoveBeamGold", Vector3.new(25.5, 0.08, 0.2), Vector3.new(CX, CEIL - 0.72, z), GOLD, METAL)
+	end
+	for _, x in ipairs(xBeams) do
+		part(f, "AlcoveBeam", Vector3.new(0.8, 0.76, 18), Vector3.new(x, CEIL - 0.38, 4), C.MidWood, WOOD)
+		part(f, "AlcoveBeamGold", Vector3.new(0.2, 0.08, 18), Vector3.new(x, CEIL - 0.78, 4), GOLD, METAL)
+	end
+	local edgesX = { WI, -28.4, -23.3, -18.2, -13.1, EI }
+	local edgesZ = { ZF, 1, 7, ZB }
+	for i = 1, #edgesX - 1 do
+		for j = 1, #edgesZ - 1 do
+			local cx = (edgesX[i] + edgesX[i + 1]) / 2
+			local cz = (edgesZ[j] + edgesZ[j + 1]) / 2
+			local w = edgesX[i + 1] - edgesX[i] - 0.9
+			local d = edgesZ[j + 1] - edgesZ[j] - 0.9
+			part(f, "CofferPanel", Vector3.new(w, 0.1, d), Vector3.new(cx, CEIL - 0.04, cz), Color3.fromRGB(124, 92, 64), WOOD)
+			part(f, "CofferTrimN", Vector3.new(w, 0.1, 0.1), Vector3.new(cx, CEIL - 0.08, cz - d / 2), GOLD, METAL)
+			part(f, "CofferTrimS", Vector3.new(w, 0.1, 0.1), Vector3.new(cx, CEIL - 0.08, cz + d / 2), GOLD, METAL)
+			part(f, "CofferTrimW", Vector3.new(0.1, 0.1, d), Vector3.new(cx - w / 2, CEIL - 0.08, cz), GOLD, METAL)
+			part(f, "CofferTrimE", Vector3.new(0.1, 0.1, d), Vector3.new(cx + w / 2, CEIL - 0.08, cz), GOLD, METAL)
+			if not (j == 2 and i >= 2 and i <= 4) then
+				Kit.cylinder(f, "CofferRose", 0.1, 1.1, Vector3.new(cx, CEIL - 0.1, cz), GOLD, METAL)
+				Kit.cylinder(f, "CofferRose", 0.1, 0.6, Vector3.new(cx, CEIL - 0.15, cz), C.DarkWood, WOOD)
+			end
+		end
 	end
 
-	local front = Kit.part(f, "RackFront", Vector3.new(16.2, 7.8, 0.1), Vector3.new(CX, FH + 6.5, 5.45 + z), Color3.fromRGB(10, 7, 5))
+	-- Corniche (moulure du haut) et denticules sur les quatre murs
+	part(f, "CrownWest", Vector3.new(0.45, 0.9, 18), Vector3.new(WI + 0.22, CEIL - 0.45, ZMID), C.DarkWood, WOOD)
+	part(f, "CrownEast", Vector3.new(0.45, 0.9, 18), Vector3.new(EI - 0.22, CEIL - 0.45, ZMID), C.DarkWood, WOOD)
+	part(f, "CrownBack", Vector3.new(25.5, 0.9, 0.45), Vector3.new(CX, CEIL - 0.45, ZB - 0.22), C.DarkWood, WOOD)
+	part(f, "CrownFront", Vector3.new(25.5, 0.9, 0.45), Vector3.new(CX, CEIL - 0.45, ZF + 0.22), C.DarkWood, WOOD)
+	part(f, "CrownGoldWest", Vector3.new(0.2, 0.14, 18), Vector3.new(WI + 0.32, CEIL - 1.0, ZMID), GOLD, METAL)
+	part(f, "CrownGoldEast", Vector3.new(0.2, 0.14, 18), Vector3.new(EI - 0.32, CEIL - 1.0, ZMID), GOLD, METAL)
+	part(f, "CrownGoldBack", Vector3.new(25.5, 0.14, 0.2), Vector3.new(CX, CEIL - 1.0, ZB - 0.32), GOLD, METAL)
+	part(f, "CrownGoldFront", Vector3.new(25.5, 0.14, 0.2), Vector3.new(CX, CEIL - 1.0, ZF + 0.32), GOLD, METAL)
+	for i = 0, 24 do
+		local z = ZF + 0.6 + i * 0.7
+		part(f, "Dentil", Vector3.new(0.3, 0.3, 0.3), Vector3.new(WI + 0.3, CEIL - 1.25, z), C.MidWood, WOOD)
+		part(f, "Dentil", Vector3.new(0.3, 0.3, 0.3), Vector3.new(EI - 0.3, CEIL - 1.25, z), C.MidWood, WOOD)
+	end
+	for i = 0, 34 do
+		local x = WI + 0.6 + i * 0.7
+		part(f, "Dentil", Vector3.new(0.3, 0.3, 0.3), Vector3.new(x, CEIL - 1.25, ZB - 0.3), C.MidWood, WOOD)
+		part(f, "Dentil", Vector3.new(0.3, 0.3, 0.3), Vector3.new(x, CEIL - 1.25, ZF + 0.3), C.MidWood, WOOD)
+	end
+
+	-- Plinthes (bas des murs)
+	part(f, "BaseboardWest", Vector3.new(0.35, 0.8, 18), Vector3.new(WI + 0.18, FH + 0.4, ZMID), C.DarkWood, WOOD)
+	part(f, "BaseboardEast", Vector3.new(0.35, 0.8, 18), Vector3.new(EI - 0.18, FH + 0.4, ZMID), C.DarkWood, WOOD)
+	part(f, "BaseboardBack", Vector3.new(25.5, 0.8, 0.35), Vector3.new(CX, FH + 0.4, ZB - 0.18), C.DarkWood, WOOD)
+	part(f, "BaseboardFront", Vector3.new(10.5, 0.8, 0.35), Vector3.new(-28.25, FH + 0.4, ZF + 0.18), C.DarkWood, WOOD)
+	part(f, "BaseboardGoldWest", Vector3.new(0.4, 0.08, 18), Vector3.new(WI + 0.2, FH + 0.82, ZMID), GOLD, METAL)
+	part(f, "BaseboardGoldEast", Vector3.new(0.4, 0.08, 18), Vector3.new(EI - 0.2, FH + 0.82, ZMID), GOLD, METAL)
+
+	-- Sol : bordure en parquet clair, liseré en laiton, grand tapis avec franges
+	local border = Color3.fromRGB(92, 62, 38)
+	part(f, "FloorBorderW", Vector3.new(0.6, 0.04, 17.6), Vector3.new(WI + 1.0, FH + 0.02, 4), border, Enum.Material.WoodPlanks)
+	part(f, "FloorBorderE", Vector3.new(0.6, 0.04, 17.6), Vector3.new(EI - 1.0, FH + 0.02, 4), border, Enum.Material.WoodPlanks)
+	part(f, "FloorBorderB", Vector3.new(23.6, 0.04, 0.6), Vector3.new(CX, FH + 0.02, ZB - 1.0), border, Enum.Material.WoodPlanks)
+	part(f, "FloorBorderF", Vector3.new(23.6, 0.04, 0.6), Vector3.new(CX, FH + 0.02, ZF + 1.0), border, Enum.Material.WoodPlanks)
+	part(f, "FloorInlayW", Vector3.new(0.08, 0.05, 17.0), Vector3.new(WI + 1.45, FH + 0.03, 4), GOLD, METAL)
+	part(f, "FloorInlayE", Vector3.new(0.08, 0.05, 17.0), Vector3.new(EI - 1.45, FH + 0.03, 4), GOLD, METAL)
+	part(f, "FloorInlayB", Vector3.new(23.0, 0.05, 0.08), Vector3.new(CX, FH + 0.03, ZB - 1.45), GOLD, METAL)
+	part(f, "FloorInlayF", Vector3.new(23.0, 0.05, 0.08), Vector3.new(CX, FH + 0.03, ZF + 1.45), GOLD, METAL)
+
+	part(f, "AlcoveRugBorder", Vector3.new(17, 0.1, 9), Vector3.new(CX, FH + 0.05, 4), Color3.fromRGB(40, 12, 12), Enum.Material.Fabric)
+	for i, dx in ipairs({ -4, 4 }) do
+		Kit.carpetTile(f, "AlcoveRug" .. i, Vector3.new(CX + dx, FH + 0.1, 4), 8)
+	end
+	part(f, "RugGoldLineN", Vector3.new(16.6, 0.04, 0.1), Vector3.new(CX, FH + 0.21, 4 - 4.1), GOLD, Enum.Material.Fabric)
+	part(f, "RugGoldLineS", Vector3.new(16.6, 0.04, 0.1), Vector3.new(CX, FH + 0.21, 4 + 4.1), GOLD, Enum.Material.Fabric)
+	for i = 0, 19 do
+		local z = 4 - 4.3 + i * 0.45
+		part(f, "RugFringe", Vector3.new(0.5, 0.04, 0.08), Vector3.new(CX - 8.75, FH + 0.04, z), Color3.fromRGB(190, 160, 100), Enum.Material.Fabric)
+		part(f, "RugFringe", Vector3.new(0.5, 0.04, 0.08), Vector3.new(CX + 8.75, FH + 0.04, z), Color3.fromRGB(190, 160, 100), Enum.Material.Fabric)
+	end
+
+	-- Chandeliers dans les caissons du milieu
+	for _, x in ipairs({ CX - 5.1, CX, CX + 5.1 }) do
+		chandelier(f, x, 4)
+	end
+end
+
+---------------------------------------------------------------------------
+-- L'ouverture sur le hall : colonnes, poutre, enseigne
+---------------------------------------------------------------------------
+
+local function buildOpening(f)
+	for _, x in ipairs({ -21.7, -7.7 }) do
+		local z = -6.45
+		part(f, "ColumnPlinth", Vector3.new(1.8, 0.4, 1.8), Vector3.new(x, FH + 0.2, z), C.DarkWood, WOOD)
+		part(f, "ColumnBase", Vector3.new(1.4, 0.6, 1.4), Vector3.new(x, FH + 0.7, z), C.MidWood, WOOD)
+		part(f, "ColumnShaft", Vector3.new(0.9, OH - 1.7, 0.9), Vector3.new(x, FH + 1.0 + (OH - 1.7) / 2, z), C.DarkWood, WOOD)
+		for _, dx in ipairs({ -0.3, 0, 0.3 }) do
+			part(f, "ColumnFlute", Vector3.new(0.08, OH - 2.6, 0.08), Vector3.new(x + dx, FH + 1.2 + (OH - 2.6) / 2 + 0.3, z - 0.46), GOLD, METAL)
+		end
+		for _, y in ipairs({ FH + 3.4, FH + 8.2 }) do
+			part(f, "ColumnRing", Vector3.new(1.1, 0.25, 1.1), Vector3.new(x, y, z), C.Gold, METAL)
+		end
+		part(f, "ColumnCapital", Vector3.new(1.5, 0.7, 1.5), Vector3.new(x, FH + OH - 0.35, z), C.MidWood, WOOD)
+		for _, dx in ipairs({ -0.85, 0.85 }) do
+			Kit.ball(f, "ColumnScroll", 0.5, Vector3.new(x + dx, FH + OH - 0.55, z), GOLD, METAL)
+		end
+	end
+
+	-- Poutre sculptée avec denticules et bandeau doré
+	part(f, "Header", Vector3.new(15.2, 1.3, 1.3), Vector3.new(OC, FH + OH + 0.5, -6.4), C.DarkWood, WOOD)
+	part(f, "HeaderStrip", Vector3.new(14.2, 0.35, 0.15), Vector3.new(OC, FH + OH + 0.7, -7.1), C.Gold, METAL)
+	part(f, "HeaderGoldLow", Vector3.new(15.0, 0.1, 0.15), Vector3.new(OC, FH + OH - 0.1, -7.05), GOLD, METAL)
+	for i = 0, 28 do
+		part(f, "Dentil", Vector3.new(0.35, 0.35, 0.35), Vector3.new(OC - 7 + i * 0.5, FH + OH - 0.3, -6.8), C.MidWood, WOOD)
+	end
+	local sign = part(f, "ReceptionSign", Vector3.new(5.6, 0.8, 0.1), Vector3.new(OC, FH + OH + 0.3, -7.1), Color3.fromRGB(18, 30, 24))
+	Kit.label(sign, "SignGui", Enum.NormalId.Front, "RÉCEPTION", C.Gold, 60)
+	part(f, "ReceptionSignFrame", Vector3.new(6.0, 1.1, 0.06), Vector3.new(OC, FH + OH + 0.3, -7.05), GOLD, METAL)
+end
+
+---------------------------------------------------------------------------
+-- Le mur du fond : casier à clés, fronton avec horloge, bibliothèque, coffre-fort
+---------------------------------------------------------------------------
+
+local function buildRack(f)
+	local z = SHIFT
+	part(f, "RackFrame", Vector3.new(17, 8.4, 0.5), Vector3.new(CX, FH + 6.5, 5.75 + z), C.DarkWood, WOOD)
+	for _, dx in ipairs({ -8.8, 8.8 }) do
+		part(f, "RackPost", Vector3.new(0.6, 8.6, 0.8), Vector3.new(CX + dx, FH + 6.5, 5.6 + z), C.MidWood, WOOD)
+		for _, y in ipairs({ FH + 3.2, FH + 10.2 }) do
+			Kit.cylinder(f, "RackPostRing", 0.2, 1.0, Vector3.new(CX + dx, y, 5.6 + z), GOLD, METAL)
+		end
+	end
+	part(f, "RackTop", Vector3.new(18, 0.7, 1), Vector3.new(CX, FH + 11.05, 5.5 + z), C.MidWood, WOOD)
+	part(f, "RackTopStrip", Vector3.new(17, 0.25, 0.1), Vector3.new(CX, FH + 10.75, 5 + z), C.Gold, METAL)
+	part(f, "Cabinet", Vector3.new(17.6, 2.3, 1.4), Vector3.new(CX, FH + 1.15, 5.3 + z), C.DarkWood, WOOD)
+	part(f, "CabinetTop", Vector3.new(18.0, 0.3, 1.7), Vector3.new(CX, FH + 2.45, 5.2 + z), C.LightWood, WOOD)
+	part(f, "CabinetTopEdge", Vector3.new(18.0, 0.1, 0.1), Vector3.new(CX, FH + 2.38, 4.3 + z), GOLD, METAL)
+	for i = -2, 2 do
+		part(f, "CabinetPanel", Vector3.new(3, 1.6, 0.1), Vector3.new(CX + i * 3.4, FH + 1.2, 4.55 + z), C.MidWood, WOOD)
+		part(f, "CabinetPanelTrim", Vector3.new(2.6, 1.2, 0.06), Vector3.new(CX + i * 3.4, FH + 1.2, 4.5 + z), Color3.fromRGB(54, 34, 22), WOOD)
+		part(f, "CabinetKnob", Vector3.new(0.3, 0.3, 0.2), Vector3.new(CX + i * 3.4, FH + 1.2, 4.4 + z), BRASS, METAL)
+	end
+
+	-- Fronton à gradins au-dessus du casier, avec une grande horloge ronde
+	local steps = {
+		{ 18.6, 11.6 }, { 14.2, 11.95 }, { 9.6, 12.3 }, { 5.6, 12.65 }, { 3.0, 12.95 },
+	}
+	for i, s in ipairs(steps) do
+		part(f, "PedimentStep", Vector3.new(s[1], 0.35, 1.0), Vector3.new(CX, FH + s[2], 12.5), i % 2 == 1 and C.MidWood or C.DarkWood, WOOD)
+		part(f, "PedimentGold", Vector3.new(s[1] - 0.2, 0.08, 0.08), Vector3.new(CX, FH + s[2] + 0.3, 11.97), GOLD, METAL)
+	end
+	local cy = FH + 12.2
+	local cz = 11.85
+	discZ(f, "ClockRing", 0.18, 2.0, Vector3.new(CX, cy, cz + 0.08), GOLD, METAL)
+	discZ(f, "ClockFace", 0.2, 1.65, Vector3.new(CX, cy, cz - 0.02), Color3.fromRGB(238, 228, 200), Enum.Material.SmoothPlastic)
+	for i = 0, 11 do
+		local a = i / 12 * math.pi * 2
+		local big = (i % 3 == 0)
+		part(f, "ClockMark", Vector3.new(0.09, big and 0.22 or 0.12, 0.05), Vector3.new(CX + math.sin(a) * 0.65, cy + math.cos(a) * 0.65, cz - 0.15), DARK)
+	end
+	-- 22 h : l'heure de début de la nuit (aiguilles fixes)
+	local function hand(angleDeg, len, thick)
+		local a = math.rad(angleDeg)
+		Kit.beam(f, "ClockHand", Vector3.new(CX, cy, cz - 0.17), Vector3.new(CX + math.sin(a) * len, cy + math.cos(a) * len, cz - 0.17), thick, DARK, Enum.Material.SmoothPlastic)
+	end
+	hand(-60, 0.45, 0.07) -- heure : 10 (22 h)
+	hand(0, 0.7, 0.05) -- minutes : pile
+	Kit.ball(f, "ClockPin", 0.14, Vector3.new(CX, cy, cz - 0.2), GOLD, METAL)
+	for _, dx in ipairs({ -3.2, 3.2 }) do
+		Kit.ball(f, "PedimentOrb", 0.55, Vector3.new(CX + dx * 1.5, FH + 12.1, 12.3), GOLD, METAL)
+	end
+
+	-- Le casier à clés (26 colonnes x 11 rangées)
+	local front = part(f, "RackFront", Vector3.new(16.2, 7.8, 0.1), Vector3.new(CX, FH + 6.5, 5.45 + z), Color3.fromRGB(10, 7, 5))
 	local gui = Instance.new("SurfaceGui")
 	gui.Name = "RackGui"
 	gui.Face = Enum.NormalId.Front
@@ -2062,13 +2342,73 @@ local function buildRack(f)
 		slot.BorderSizePixel = 0
 		slot.BackgroundColor3 = Color3.fromRGB(24, 17, 13)
 		slot.Parent = gui
+
+		local num = Instance.new("TextLabel")
+		num.Name = "Num"
+		num.BackgroundTransparency = 1
+		num.Position = UDim2.fromOffset(1, 0)
+		num.Size = UDim2.fromOffset(26, 9)
+		num.Font = Enum.Font.Code
+		num.TextSize = 9
+		num.TextXAlignment = Enum.TextXAlignment.Left
+		num.TextColor3 = Color3.fromRGB(122, 96, 52)
+		num.Text = string.format("%03d", i)
+		num.Parent = slot
+
 		if rng:NextNumber() < 0.4 then
 			-- une clé en laiton accrochée dans la case
-			Kit.frame(slot, { Color = C.Brass, Position = UDim2.fromOffset(14, 9), Size = UDim2.fromOffset(9, 9), Round = true })
-			Kit.frame(slot, { Color = C.Brass, Position = UDim2.fromOffset(14, 20), Size = UDim2.fromOffset(3, 11) })
+			Kit.frame(slot, { Color = BRASS, Position = UDim2.fromOffset(14, 14), Size = UDim2.fromOffset(9, 9), Round = true })
+			Kit.frame(slot, { Color = BRASS, Position = UDim2.fromOffset(14, 22), Size = UDim2.fromOffset(3, 9) })
 		end
 	end
+
+	-- Aile ouest : grande bibliothèque
+	local bx = -31.7
+	local bz = 12.4
+	part(f, "BookcaseBack", Vector3.new(3.5, 9, 0.2), Vector3.new(bx, FH + 4.5, 12.9), Color3.fromRGB(26, 17, 12), WOOD)
+	for _, dx in ipairs({ -1.75, 1.75 }) do
+		part(f, "BookcaseSide", Vector3.new(0.2, 9, 1.0), Vector3.new(bx + dx, FH + 4.5, bz + 0.1), C.MidWood, WOOD)
+	end
+	part(f, "BookcaseTop", Vector3.new(4.0, 0.4, 1.3), Vector3.new(bx, FH + 9.2, bz), C.DarkWood, WOOD)
+	part(f, "BookcaseTopGold", Vector3.new(3.8, 0.08, 0.08), Vector3.new(bx, FH + 8.95, bz - 0.62), GOLD, METAL)
+	local bookColors = {
+		Color3.fromRGB(96, 30, 32), Color3.fromRGB(30, 56, 44), Color3.fromRGB(44, 38, 70), Color3.fromRGB(110, 76, 38),
+		Color3.fromRGB(70, 48, 30), Color3.fromRGB(150, 130, 90), Color3.fromRGB(26, 26, 34),
+	}
+	local brng = Random.new(35)
+	for s = 0, 4 do
+		local sy = FH + 0.4 + s * 1.9
+		part(f, "BookShelf", Vector3.new(3.3, 0.15, 1.0), Vector3.new(bx, sy, bz + 0.1), C.LightWood, WOOD)
+		local x = bx - 1.55
+		while x < bx + 1.4 do
+			local w = brng:NextNumber(0.14, 0.3)
+			local h = brng:NextNumber(1.1, 1.6)
+			part(f, "Book", Vector3.new(w, h, 0.7), Vector3.new(x + w / 2, sy + 0.075 + h / 2, bz + 0.2), bookColors[brng:NextInteger(1, #bookColors)], Enum.Material.Fabric)
+			x = x + w + 0.02
+		end
+	end
+	local bcol = part(f, "BookcaseBlock", Vector3.new(3.5, 9, 1.0), Vector3.new(bx, FH + 4.5, 12.5), C.DarkWood, WOOD)
+	bcol.Transparency = 1
+	Kit.painting(f, Vector3.new(bx, FH + 11.5, 12.82), Vector3.new(0, 0, -1), 2.6, 3.2, 31)
+
+	-- Aile est : coffre-fort et tableau
+	local sx = -9.85
+	part(f, "SafeBody", Vector3.new(2.6, 3.4, 2.2), Vector3.new(sx, FH + 1.7, 11.8), Color3.fromRGB(34, 36, 38), METAL)
+	part(f, "SafeDoorFrame", Vector3.new(2.2, 3.0, 0.1), Vector3.new(sx, FH + 1.75, 10.66), Color3.fromRGB(52, 54, 56), METAL)
+	discZ(f, "SafeDial", 0.12, 0.8, Vector3.new(sx, FH + 2.1, 10.58), BRASS, METAL)
+	discZ(f, "SafeDialCenter", 0.14, 0.3, Vector3.new(sx, FH + 2.1, 10.52), DARK, METAL)
+	part(f, "SafeHandle", Vector3.new(0.14, 0.9, 0.14), Vector3.new(sx + 0.7, FH + 1.2, 10.5), BRASS, METAL)
+	local plate = part(f, "SafePlate", Vector3.new(1.4, 0.3, 0.05), Vector3.new(sx, FH + 2.95, 10.62), BRASS, METAL)
+	Kit.label(plate, "SafePlateGui", Enum.NormalId.Front, "TERMINUS", DARK, 40, Enum.Font.GothamBold)
+	for _, dx in ipairs({ -1.1, 1.1 }) do
+		part(f, "SafeFoot", Vector3.new(0.4, 0.2, 0.4), Vector3.new(sx + dx, FH + 0.1, 12.5), BRASS, METAL)
+	end
+	Kit.painting(f, Vector3.new(sx, FH + 8.2, 12.82), Vector3.new(0, 0, -1), 2.8, 3.6, 33)
 end
+
+---------------------------------------------------------------------------
+-- Le comptoir (garde son nom "Counter" + RoomPrompt, et "RegistryScreen")
+---------------------------------------------------------------------------
 
 local function addCounterFront(counter)
 	local gui = Instance.new("SurfaceGui")
@@ -2098,12 +2438,70 @@ local function addCounterFront(counter)
 	end
 end
 
+local function openBook(f, x, y, z)
+	part(f, "BookCover", Vector3.new(2.3, 0.08, 1.5), Vector3.new(x, y + 0.04, z), Color3.fromRGB(70, 18, 22), Enum.Material.Leather)
+	for _, dx in ipairs({ -0.55, 0.55 }) do
+		local page = part(f, "BookPage", Vector3.new(1.0, 0.07, 1.3), Vector3.new(x + dx, y + 0.11, z), Color3.fromRGB(226, 214, 184), Enum.Material.SmoothPlastic)
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = Enum.NormalId.Top
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+		gui.CanvasSize = Vector2.new(100, 130)
+		gui.LightInfluence = 1
+		gui.Parent = page
+		for i = 1, 7 do
+			Kit.frame(gui, { Color = Color3.fromRGB(70, 56, 46), Position = UDim2.fromScale(0.5, i / 8.5 + 0.06), Size = UDim2.fromScale(0.78, 0.025) })
+		end
+	end
+	part(f, "BookSpine", Vector3.new(0.06, 0.1, 1.3), Vector3.new(x, y + 0.13, z), Color3.fromRGB(150, 140, 120), Enum.Material.SmoothPlastic)
+end
+
+local function rotaryPhone(f, x, y, z)
+	local cream = Color3.fromRGB(214, 200, 168)
+	part(f, "PhoneBase", Vector3.new(1.5, 0.5, 1.3), Vector3.new(x, y + 0.25, z), cream, Enum.Material.SmoothPlastic)
+	part(f, "PhoneBody", Vector3.new(1.2, 0.35, 1.0), Vector3.new(x, y + 0.62, z + 0.05), cream, Enum.Material.SmoothPlastic)
+	Kit.cylinder(f, "PhoneDial", 0.06, 0.8, Vector3.new(x, y + 0.82, z + 0.1), Color3.fromRGB(30, 28, 26), Enum.Material.SmoothPlastic)
+	Kit.cylinder(f, "PhoneDialCenter", 0.07, 0.3, Vector3.new(x, y + 0.84, z + 0.1), cream, Enum.Material.SmoothPlastic)
+	part(f, "PhoneHandle", Vector3.new(1.6, 0.2, 0.3), Vector3.new(x, y + 0.92, z - 0.25), cream, Enum.Material.SmoothPlastic)
+	for _, dx in ipairs({ -0.75, 0.75 }) do
+		part(f, "PhoneEar", Vector3.new(0.3, 0.3, 0.4), Vector3.new(x + dx, y + 0.82, z - 0.25), cream, Enum.Material.SmoothPlastic)
+	end
+end
+
+local function swivelChair(f, x, z)
+	local leather = Color3.fromRGB(80, 22, 28)
+	Kit.cylinder(f, "ChairBase", 0.2, 2.2, Vector3.new(x, FH + 0.1, z), C.Iron, METAL)
+	Kit.cylinder(f, "ChairColumn", 1.4, 0.3, Vector3.new(x, FH + 0.9, z), BRASS, METAL)
+	part(f, "ChairSeat", Vector3.new(2.4, 0.55, 2.2), Vector3.new(x, FH + 1.85, z), leather, Enum.Material.Leather)
+	part(f, "ChairBack", Vector3.new(2.3, 2.6, 0.5), Vector3.new(x, FH + 3.5, z + 1.05), leather, Enum.Material.Leather)
+	part(f, "ChairBackTop", Vector3.new(2.5, 0.2, 0.6), Vector3.new(x, FH + 4.85, z + 1.05), C.DarkWood, WOOD)
+	for _, dx in ipairs({ -1.3, 1.3 }) do
+		part(f, "ChairArm", Vector3.new(0.35, 0.3, 1.8), Vector3.new(x + dx, FH + 2.8, z + 0.1), C.DarkWood, WOOD)
+		part(f, "ChairArmPost", Vector3.new(0.25, 0.9, 0.25), Vector3.new(x + dx, FH + 2.35, z - 0.6), BRASS, METAL)
+	end
+	for i = 0, 8 do
+		local a = i / 9 * math.pi * 2
+		Kit.ball(f, "ChairStud", 0.14, Vector3.new(x + math.cos(a) * 1.0, FH + 4.0 + math.sin(a) * 0.55, z + 0.78), BRASS, METAL)
+	end
+end
+
 local function buildCounter(f)
 	-- Comptoir : corps + dessus qui déborde. Une ouverture à l'est laisse passer les joueurs.
-	local counter = Kit.part(f, "Counter", Vector3.new(9, 2.6, 1.8), Vector3.new(-15.9, FH + 1.3, -5.2), C.DarkWood, Enum.Material.Wood)
-	Kit.part(f, "CounterTop", Vector3.new(10, 0.4, 2.6), Vector3.new(-15.9, FH + 2.8, -5.2), C.LightWood, Enum.Material.Wood)
-	Kit.part(f, "CounterTopEdge", Vector3.new(10, 0.15, 0.15), Vector3.new(-15.9, FH + 2.58, -6.45), C.Gold, Enum.Material.Metal)
+	local counter = part(f, "Counter", Vector3.new(9, 2.6, 1.8), Vector3.new(-15.9, FH + 1.3, -5.2), C.DarkWood, WOOD)
+	part(f, "CounterTop", Vector3.new(10, 0.4, 2.6), Vector3.new(-15.9, FH + 2.8, -5.2), C.LightWood, WOOD)
+	part(f, "CounterTopEdge", Vector3.new(10, 0.15, 0.15), Vector3.new(-15.9, FH + 2.58, -6.45), C.Gold, METAL)
+	part(f, "CounterTopEdgeGold", Vector3.new(10, 0.08, 0.08), Vector3.new(-15.9, FH + 3.02, -6.45), GOLD, METAL)
+	part(f, "CounterPlinth", Vector3.new(9.4, 0.4, 2.1), Vector3.new(-15.9, FH + 0.2, -5.2), Color3.fromRGB(30, 18, 12), WOOD)
+	for _, x in ipairs({ -20.2, -11.6 }) do
+		part(f, "CounterPilaster", Vector3.new(0.5, 2.2, 0.2), Vector3.new(x, FH + 1.3, -6.15), C.MidWood, WOOD)
+		Kit.ball(f, "CounterPilasterBall", 0.35, Vector3.new(x, FH + 2.5, -6.2), GOLD, METAL)
+	end
 	addCounterFront(counter)
+
+	-- Repose-pieds en laiton devant le comptoir
+	Kit.beam(f, "FootRail", Vector3.new(-20.0, FH + 0.55, -6.55), Vector3.new(-11.8, FH + 0.55, -6.55), 0.2, BRASS, METAL)
+	for _, x in ipairs({ -20.0, -15.9, -11.8 }) do
+		part(f, "FootRailPost", Vector3.new(0.14, 0.14, 0.45), Vector3.new(x, FH + 0.55, -6.35), BRASS, METAL)
+	end
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "RoomPrompt"
@@ -2116,9 +2514,25 @@ local function buildCounter(f)
 	prompt.Enabled = false
 	prompt.Parent = counter
 
+	-- Sous-main en cuir vert + grand livre d'or + stylo
+	part(f, "Blotter", Vector3.new(2.8, 0.06, 1.7), Vector3.new(-17.1, TOP + 0.03, -5.4), Color3.fromRGB(20, 48, 34), Enum.Material.Leather)
+	for _, c in ipairs({ { -1.4, -0.85 }, { 1.4, -0.85 }, { -1.4, 0.85 }, { 1.4, 0.85 } }) do
+		part(f, "BlotterCorner", Vector3.new(0.3, 0.07, 0.3), Vector3.new(-17.1 + c[1], TOP + 0.035, -5.4 + c[2]), GOLD, METAL)
+	end
+	openBook(f, -17.1, TOP + 0.06, -5.4)
+	Kit.cylinder(f, "PenHolder", 0.5, 0.35, Vector3.new(-15.6, TOP + 0.25, -4.5), BRASS, METAL)
+	Kit.beam(f, "Pen", Vector3.new(-15.6, TOP + 0.45, -4.5), Vector3.new(-15.4, TOP + 0.95, -4.35), 0.06, DARK, Enum.Material.SmoothPlastic)
+	-- plateau avec des clés de chambre
+	part(f, "KeyTray", Vector3.new(1.4, 0.1, 0.8), Vector3.new(-14.3, TOP + 0.05, -6.0), Color3.fromRGB(36, 24, 16), WOOD)
+	for i = 0, 2 do
+		Kit.beam(f, "KeyOnTray", Vector3.new(-14.7 + i * 0.4, TOP + 0.12, -5.85), Vector3.new(-14.7 + i * 0.4, TOP + 0.12, -6.15), 0.08, BRASS, METAL)
+		Kit.ball(f, "KeyHead", 0.2, Vector3.new(-14.7 + i * 0.4, TOP + 0.14, -6.2), BRASS, METAL)
+	end
+
 	-- Cadre avec les règles de la nuit (à gauche)
-	Kit.part(f, "NoticeFrame", Vector3.new(2.4, 3.1, 0.2), Vector3.new(-26, FH + 6, -4.8), C.DarkWood, Enum.Material.Wood)
-	local paper = Kit.part(f, "NoticePaper", Vector3.new(2.1, 2.7, 0.1), Vector3.new(-26, FH + 6, -4.7), Color3.fromRGB(206, 196, 168))
+	part(f, "NoticeFrame", Vector3.new(2.4, 3.1, 0.2), Vector3.new(-26, FH + 6, -4.8), C.DarkWood, WOOD)
+	part(f, "NoticeGold", Vector3.new(2.6, 3.3, 0.1), Vector3.new(-26, FH + 6, -4.88), GOLD, METAL)
+	local paper = part(f, "NoticePaper", Vector3.new(2.1, 2.7, 0.1), Vector3.new(-26, FH + 6, -4.7), Color3.fromRGB(206, 196, 168))
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Back
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
@@ -2135,28 +2549,48 @@ local function buildCounter(f)
 	text.Text = "RÈGLES\nDE LA NUIT\n\n- Lire le livre\n- Se méfier\n- Sel, cloche,\n  lampe, tél."
 	text.Parent = gui
 
-	-- Petite sonnette
-	Kit.cylinder(f, "BellBase", 0.15, 1.1, Vector3.new(-14.6, TOP + 0.08, -5), C.Brass, Enum.Material.Metal)
-	Kit.ball(f, "Bell", 0.9, Vector3.new(-14.6, TOP + 0.35, -5), C.Brass, Enum.Material.Metal)
+	-- Calendrier mural
+	part(f, "CalendarBack", Vector3.new(1.7, 2.3, 0.08), Vector3.new(-29.8, FH + 6.2, ZF + 0.1), Color3.fromRGB(150, 120, 70), Enum.Material.Cardboard)
+	local cal = part(f, "CalendarSheet", Vector3.new(1.5, 1.6, 0.05), Vector3.new(-29.8, FH + 5.95, ZF + 0.16), Color3.fromRGB(226, 216, 190))
+	local cgui = Instance.new("SurfaceGui")
+	cgui.Face = Enum.NormalId.Back
+	cgui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	cgui.CanvasSize = Vector2.new(150, 160)
+	cgui.LightInfluence = 1
+	cgui.Parent = cal
+	local ctext = Instance.new("TextLabel")
+	ctext.Size = UDim2.fromScale(1, 1)
+	ctext.BackgroundTransparency = 1
+	ctext.Font = Enum.Font.Code
+	ctext.TextSize = 22
+	ctext.TextColor3 = Color3.fromRGB(150, 28, 28)
+	ctext.TextWrapped = true
+	ctext.Text = "OCTOBRE\n1987\n\n14"
+	ctext.Parent = cgui
 
 	-- Lampe de banquier en laiton, deux abat-jour verts
 	local lx, lz = -19.8, -5
-	Kit.cylinder(f, "LampBase", 0.2, 1.4, Vector3.new(lx, TOP + 0.1, lz), C.Brass, Enum.Material.Metal)
-	Kit.cylinder(f, "LampPole", 2.2, 0.16, Vector3.new(lx, TOP + 1.2, lz), C.Brass, Enum.Material.Metal)
-	Kit.part(f, "LampBar", Vector3.new(1.8, 0.12, 0.12), Vector3.new(lx, TOP + 2.3, lz), C.Brass, Enum.Material.Metal)
+	Kit.cylinder(f, "LampBase", 0.2, 1.4, Vector3.new(lx, TOP + 0.1, lz), BRASS, METAL)
+	Kit.cylinder(f, "LampPole", 2.2, 0.16, Vector3.new(lx, TOP + 1.2, lz), BRASS, METAL)
+	part(f, "LampBar", Vector3.new(1.8, 0.12, 0.12), Vector3.new(lx, TOP + 2.3, lz), BRASS, METAL)
 	for _, dx in ipairs({ -0.75, 0.75 }) do
 		Kit.cylinder(f, "LampShade", 0.8, 1.3, Vector3.new(lx + dx, TOP + 2.0, lz), Color3.fromRGB(24, 56, 40), Enum.Material.Glass)
-		local bulb = Kit.ball(f, "LampBulb", 0.5, Vector3.new(lx + dx, TOP + 1.75, lz), C.Cream, Enum.Material.Neon)
+		local bulb = Kit.ball(f, "LampBulb", 0.5, Vector3.new(lx + dx, TOP + 1.75, lz), C.Cream, NEON)
 		if dx > 0 then
 			Kit.light(bulb, 10, 0.8, C.Warm)
 		end
 	end
 
-	-- Terminal du registre (écran visible côté employé)
+	-- Sonnette
+	Kit.cylinder(f, "BellBase", 0.15, 1.1, Vector3.new(-14.6, TOP + 0.08, -5), BRASS, METAL)
+	Kit.ball(f, "Bell", 0.9, Vector3.new(-14.6, TOP + 0.35, -5), BRASS, METAL)
+	Kit.ball(f, "BellKnob", 0.18, Vector3.new(-14.6, TOP + 0.82, -5), GOLD, METAL)
+
+	-- Terminal du registre (écran visible côté employé) + clavier
 	local tx, tz = -12.4, -4.6
-	Kit.part(f, "TerminalBody", Vector3.new(2.8, 2.3, 1.6), Vector3.new(tx, TOP + 1.15, tz), Color3.fromRGB(160, 150, 128), Enum.Material.SmoothPlastic)
-	Kit.part(f, "TerminalBack", Vector3.new(1.6, 1.4, 0.6), Vector3.new(tx, TOP + 1.1, tz - 1.1), Color3.fromRGB(146, 137, 117), Enum.Material.SmoothPlastic)
-	local screen = Kit.part(f, "RegistryScreen", Vector3.new(2.2, 1.7, 0.12), Vector3.new(tx, TOP + 1.3, tz + 0.86), Color3.fromRGB(12, 14, 12))
+	part(f, "TerminalBody", Vector3.new(2.8, 2.3, 1.6), Vector3.new(tx, TOP + 1.15, tz), Color3.fromRGB(160, 150, 128), Enum.Material.SmoothPlastic)
+	part(f, "TerminalBack", Vector3.new(1.6, 1.4, 0.6), Vector3.new(tx, TOP + 1.1, tz - 1.1), Color3.fromRGB(146, 137, 117), Enum.Material.SmoothPlastic)
+	local screen = part(f, "RegistryScreen", Vector3.new(2.2, 1.7, 0.12), Vector3.new(tx, TOP + 1.3, tz + 0.86), Color3.fromRGB(12, 14, 12))
 	local sgui = Instance.new("SurfaceGui")
 	sgui.Name = "RegistryGui"
 	sgui.Face = Enum.NormalId.Back
@@ -2175,41 +2609,186 @@ local function buildCounter(f)
 	label.TextYAlignment = Enum.TextYAlignment.Top
 	label.Text = "REGISTRE"
 	label.Parent = sgui
+
+	-- Fauteuil de réceptionniste derrière le comptoir
+	swivelChair(f, -16.5, -2.1)
+
+	-- Petite table ronde avec téléphone à cadran, cendrier et lampe
+	local tbx, tbz = -25.2, -2.6
+	Kit.cylinder(f, "SideTableTop", 0.2, 2.6, Vector3.new(tbx, FH + 2.6, tbz), C.LightWood, WOOD)
+	Kit.cylinder(f, "SideTableRim", 0.1, 2.7, Vector3.new(tbx, FH + 2.5, tbz), GOLD, METAL)
+	Kit.cylinder(f, "SideTableStem", 2.4, 0.3, Vector3.new(tbx, FH + 1.3, tbz), C.DarkWood, WOOD)
+	Kit.cylinder(f, "SideTableBase", 0.2, 1.8, Vector3.new(tbx, FH + 0.1, tbz), C.DarkWood, WOOD)
+	rotaryPhone(f, tbx - 0.2, FH + 2.7, tbz)
+	Kit.cylinder(f, "Ashtray", 0.12, 0.7, Vector3.new(tbx + 0.9, FH + 2.76, tbz + 0.4), Color3.fromRGB(60, 80, 90), Enum.Material.Glass)
+	Kit.cylinder(f, "Cigarette", 0.4, 0.06, Vector3.new(tbx + 0.9, FH + 2.84, tbz + 0.4), Color3.fromRGB(230, 226, 214), Enum.Material.SmoothPlastic)
 end
 
-local function buildGuestSpot(f)
-	-- Piste lumineuse là où le client attend : on le voit en entier, bien éclairé
-	local p = Config.Layout.WaitSpot
-	local glow = Kit.cylinder(f, "GuestSpotGlow", 0.1, 6.2, Vector3.new(p.X, FH + 0.06, p.Z), Color3.fromRGB(255, 70, 190), Enum.Material.Neon)
-	Kit.cylinder(f, "GuestSpotDisc", 0.1, 5.4, Vector3.new(p.X, FH + 0.1, p.Z), Color3.fromRGB(26, 10, 22), Enum.Material.SmoothPlastic)
-	Kit.cylinder(f, "GuestSpotInner", 0.1, 4.4, Vector3.new(p.X, FH + 0.12, p.Z), Color3.fromRGB(0, 220, 255), Enum.Material.Neon)
-	Kit.cylinder(f, "GuestSpotCenter", 0.1, 4.0, Vector3.new(p.X, FH + 0.14, p.Z), Color3.fromRGB(26, 10, 22), Enum.Material.SmoothPlastic)
-	Kit.light(glow, 14, 1.2, Color3.fromRGB(255, 70, 190))
+---------------------------------------------------------------------------
+-- Cheminée, mirroir, appliques, tableaux
+---------------------------------------------------------------------------
 
-	local fixture = Kit.part(f, "GuestSpotFixture", Vector3.new(1.4, 0.5, 1.4), Vector3.new(p.X, FH + 12.3, p.Z), C.Brass, Enum.Material.Metal)
+local function buildFireplace(f)
+	local z0 = 5.5
+	local marble = Color3.fromRGB(196, 190, 180)
+	local marbleDark = Color3.fromRGB(70, 68, 66)
+
+	part(f, "Hearth", Vector3.new(3.4, 0.3, 6.4), Vector3.new(EI - 1.7, FH + 0.15, z0), marbleDark, Enum.Material.Marble)
+	for _, dz in ipairs({ -2.0, 2.0 }) do
+		part(f, "FireJamb", Vector3.new(1.2, 4.6, 1.1), Vector3.new(EI - 0.6, FH + 2.6, z0 + dz), marble, Enum.Material.Marble)
+		part(f, "FireJambBase", Vector3.new(1.5, 0.5, 1.4), Vector3.new(EI - 0.75, FH + 0.55, z0 + dz), marbleDark, Enum.Material.Marble)
+		part(f, "FireJambGold", Vector3.new(0.1, 3.6, 0.1), Vector3.new(EI - 1.22, FH + 2.6, z0 + dz * 0.8), GOLD, METAL)
+	end
+	part(f, "FireLintel", Vector3.new(1.2, 0.8, 5.4), Vector3.new(EI - 0.6, FH + 4.9, z0), marble, Enum.Material.Marble)
+	part(f, "Mantel", Vector3.new(1.9, 0.35, 6.4), Vector3.new(EI - 0.95, FH + 5.45, z0), C.DarkWood, WOOD)
+	part(f, "MantelGold", Vector3.new(0.1, 0.1, 6.4), Vector3.new(EI - 1.92, FH + 5.4, z0), GOLD, METAL)
+
+	-- foyer
+	part(f, "FireBack", Vector3.new(0.4, 4.0, 2.9), Vector3.new(EI - 0.2, FH + 2.3, z0), Color3.fromRGB(14, 10, 8), Enum.Material.Slate)
+	part(f, "FireSideL", Vector3.new(1.0, 3.8, 0.2), Vector3.new(EI - 0.7, FH + 2.3, z0 - 1.5), Color3.fromRGB(20, 14, 10), Enum.Material.Slate)
+	part(f, "FireSideR", Vector3.new(1.0, 3.8, 0.2), Vector3.new(EI - 0.7, FH + 2.3, z0 + 1.5), Color3.fromRGB(20, 14, 10), Enum.Material.Slate)
+	Kit.beam(f, "FireLog", Vector3.new(EI - 0.9, FH + 0.75, z0 - 1.1), Vector3.new(EI - 0.9, FH + 0.75, z0 + 1.1), 0.5, Color3.fromRGB(52, 34, 22), WOOD)
+	Kit.beam(f, "FireLog", Vector3.new(EI - 1.2, FH + 1.15, z0 - 0.9), Vector3.new(EI - 0.6, FH + 1.2, z0 + 0.8), 0.4, Color3.fromRGB(46, 30, 20), WOOD)
+	local coals = part(f, "FireCoals", Vector3.new(0.9, 0.3, 2.0), Vector3.new(EI - 0.9, FH + 0.55, z0), Color3.fromRGB(255, 96, 24), NEON)
+	local fire = Instance.new("Fire")
+	fire.Name = "Flames"
+	fire.Size = 5
+	fire.Heat = 6
+	fire.Color = Color3.fromRGB(255, 150, 40)
+	fire.SecondaryColor = Color3.fromRGB(190, 40, 10)
+	fire.Parent = coals
+	local fl = Kit.light(coals, 20, 1.3, Color3.fromRGB(255, 130, 50))
+	fl.Name = "FireLight"
+
+	local fblock = part(f, "FireBlock", Vector3.new(1.2, 4.0, 2.9), Vector3.new(EI - 0.6, FH + 2.3, z0), DARK, Enum.Material.Slate)
+	fblock.Transparency = 1
+
+	-- pare-feu en laiton
+	for i = -3, 3 do
+		part(f, "FireScreenBar", Vector3.new(0.08, 3.2, 0.08), Vector3.new(EI - 1.55, FH + 2.0, z0 + i * 0.4), BRASS, METAL)
+	end
+	part(f, "FireScreenTop", Vector3.new(0.1, 0.1, 2.6), Vector3.new(EI - 1.55, FH + 3.6, z0), GOLD, METAL)
+	part(f, "FireScreenBottom", Vector3.new(0.1, 0.1, 2.6), Vector3.new(EI - 1.55, FH + 0.5, z0), GOLD, METAL)
+
+	-- grand miroir doré au-dessus
+	part(f, "MirrorFrame", Vector3.new(0.3, 5.4, 4.6), Vector3.new(EI - 0.25, FH + 8.4, z0), GOLD, METAL)
+	local mirror = part(f, "Mirror", Vector3.new(0.12, 4.6, 3.8), Vector3.new(EI - 0.4, FH + 8.4, z0), Color3.fromRGB(128, 138, 142), METAL)
+	mirror.Reflectance = 0.3
+	for _, dz in ipairs({ -2.5, 2.5 }) do
+		Kit.ball(f, "MirrorOrnament", 0.5, Vector3.new(EI - 0.45, FH + 11.2, z0 + dz * 0.5), GOLD, METAL)
+	end
+	Kit.ball(f, "MirrorCrest", 0.8, Vector3.new(EI - 0.45, FH + 11.35, z0), GOLD, METAL)
+
+	-- sur la cheminée : pendulette, deux chandeliers, un vase
+	part(f, "MantelClock", Vector3.new(0.9, 1.1, 1.3), Vector3.new(EI - 0.95, FH + 6.2, z0), C.DarkWood, WOOD)
+	part(f, "MantelClockFace", Vector3.new(0.06, 0.7, 0.7), Vector3.new(EI - 1.4, FH + 6.3, z0), Color3.fromRGB(236, 226, 198), Enum.Material.SmoothPlastic)
+	for _, dz in ipairs({ -1.9, 1.9 }) do
+		Kit.cylinder(f, "CandleStick", 0.9, 0.2, Vector3.new(EI - 0.95, FH + 5.95, z0 + dz), BRASS, METAL)
+		Kit.cylinder(f, "CandleStickBase", 0.12, 0.6, Vector3.new(EI - 0.95, FH + 5.55, z0 + dz), BRASS, METAL)
+		Kit.cylinder(f, "MantelCandle", 0.6, 0.18, Vector3.new(EI - 0.95, FH + 6.55, z0 + dz), Color3.fromRGB(240, 232, 210), Enum.Material.SmoothPlastic)
+		Kit.ball(f, "MantelFlame", 0.26, Vector3.new(EI - 0.95, FH + 6.95, z0 + dz), C.Cream, NEON)
+	end
+	local vase = Kit.cylinder(f, "MantelVase", 0.9, 0.55, Vector3.new(EI - 0.95, FH + 5.9, z0 - 1.05), Color3.fromRGB(46, 78, 96), Enum.Material.Glass)
+	vase.Transparency = 0.15
+
+	-- fauteuils club devant la cheminée
+	local function club(cx, cz, rot)
+		local cf = CFrame.new(cx, FH, cz) * CFrame.Angles(0, rot, 0)
+		local function piece(size, off, col)
+			part(f, "ClubChair", size, cf * CFrame.new(off), col, Enum.Material.Leather)
+		end
+		piece(Vector3.new(3, 1.2, 3), Vector3.new(0, 0.9, 0), Color3.fromRGB(70, 36, 22))
+		piece(Vector3.new(3, 3, 0.8), Vector3.new(0, 2.7, 1.1), Color3.fromRGB(70, 36, 22))
+		piece(Vector3.new(0.7, 1.4, 3), Vector3.new(-1.15, 1.8, 0), Color3.fromRGB(70, 36, 22))
+		piece(Vector3.new(0.7, 1.4, 3), Vector3.new(1.15, 1.8, 0), Color3.fromRGB(70, 36, 22))
+		for _, dx in ipairs({ -1.2, 1.2 }) do
+			for _, dz in ipairs({ -1.2, 1.2 }) do
+				part(f, "ClubChairLeg", Vector3.new(0.3, 0.5, 0.3), cf * CFrame.new(dx, 0.25, dz), C.DarkWood, WOOD)
+			end
+		end
+		for i = -2, 2 do
+			Kit.ball(f, "ClubStud", 0.14, (cf * CFrame.new(i * 0.5, 3.0, 0.68)).Position, BRASS, METAL)
+		end
+	end
+	club(EI - 5.2, z0 - 3.0, math.rad(-90 - 25))
+	club(EI - 5.2, z0 + 3.0, math.rad(-90 + 25))
+	-- petite table et tapis devant le feu
+	Kit.cylinder(f, "FireRug", 0.06, 5.0, Vector3.new(EI - 4.2, FH + 0.07, z0), Color3.fromRGB(60, 20, 20), Enum.Material.Fabric)
+	Kit.cylinder(f, "FireRugRing", 0.07, 3.4, Vector3.new(EI - 4.2, FH + 0.08, z0), GOLD, Enum.Material.Fabric)
+	Kit.cylinder(f, "FireRugCenter", 0.08, 3.0, Vector3.new(EI - 4.2, FH + 0.09, z0), Color3.fromRGB(86, 24, 22), Enum.Material.Fabric)
+end
+
+local function buildWallDecor(f)
+	-- Plaque « 35 » et cadres sur le mur rose
+	local plaque = part(f, "Plaque35", Vector3.new(0.1, 1.6, 1.2), Vector3.new(XW + 0.55, FH + 6.2, 0), Color3.fromRGB(214, 208, 194))
+	Kit.label(plaque, "PlaqueGui", Enum.NormalId.Right, "35", Color3.fromRGB(150, 32, 32), 60, Enum.Font.GothamBold)
+	part(f, "PlaqueFrame", Vector3.new(0.06, 1.9, 1.5), Vector3.new(XW + 0.53, FH + 6.2, 0), GOLD, METAL)
+	Kit.painting(f, Vector3.new(XW + 0.7, FH + 7, 4.5), Vector3.new(1, 0, 0), 2.4, 3, 21)
+	Kit.painting(f, Vector3.new(XW + 0.7, FH + 7, 9), Vector3.new(1, 0, 0), 3.4, 4.4, 22)
+	pictureLight(f, XW + 0.8, FH + 8.8, 4.5, 1, 2.4)
+	pictureLight(f, XW + 0.8, FH + 9.6, 9, 1, 3.4)
+	Kit.painting(f, Vector3.new(XW + 0.7, FH + 11.2, 4.5), Vector3.new(1, 0, 0), 1.6, 1.6, 23)
+
+	-- Appliques : 2 à l'ouest, 2 à l'est (une lumière sur chaque)
+	sconce(f, WI + 0.06, FH + 6.8, 2.2, 1, true)
+	sconce(f, WI + 0.06, FH + 6.8, 6.6, 1, false)
+	sconce(f, WI + 0.06, FH + 6.8, 11.6, 1, true)
+	sconce(f, EI - 0.06, FH + 7.2, -1.2, -1, true)
+	sconce(f, EI - 0.06, FH + 7.2, 11.8, -1, true)
+
+	-- Plantes dans les coins
+	pottedPalm(f, -32.0, -3.2)
+end
+
+---------------------------------------------------------------------------
+-- Éclairage du client à l'accueil : plus de rond au sol, juste de la lumière douce
+---------------------------------------------------------------------------
+
+local function buildGuestLight(f)
+	-- Le client est vu en entier grâce à un spot large et doux au plafond du hall.
+	-- Aucune marque au sol : on ne voit plus où les PNJ vont s'arrêter.
+	local p = Config.Layout.WaitSpot
+	local fixture = part(f, "GuestLightFixture", Vector3.new(1.2, 0.5, 1.2), Vector3.new(p.X, FH + 12.7, p.Z), BRASS, METAL)
+	part(f, "GuestLightLens", Vector3.new(0.9, 0.06, 0.9), Vector3.new(p.X, FH + 12.42, p.Z), C.Cream, NEON)
 	local sp = Instance.new("SpotLight")
+	sp.Name = "GuestSpotLight"
 	sp.Face = Enum.NormalId.Bottom
-	sp.Angle = 55
-	sp.Range = 26
-	sp.Brightness = 4
+	sp.Angle = 85
+	sp.Range = 28
+	sp.Brightness = 3
 	sp.Color = Color3.fromRGB(255, 236, 214)
 	sp.Shadows = false
 	sp.Parent = fixture
 end
+
+---------------------------------------------------------------------------
 
 function Reception.build(hotel)
 	local f = Instance.new("Folder")
 	f.Name = "Reception"
 	f.Parent = hotel
 
-	buildAlcove(f)
+	buildShell(f)
+	buildOpening(f)
 	buildRack(f)
 	buildCounter(f)
-	buildGuestSpot(f)
+	buildFireplace(f)
+	buildWallDecor(f)
+	buildGuestLight(f)
+
+	-- Les petits détails ne bloquent pas les joueurs : seules les grosses pièces sont solides.
+	for _, d in ipairs(f:GetDescendants()) do
+		if d:IsA("BasePart") then
+			local s = d.Size
+			if math.min(s.X, s.Y, s.Z) < 0.9 then
+				d.CanCollide = false
+			end
+		end
+	end
 end
 
 return Reception
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">BuildAmbience</string><ProtectedString name="Source">-- BuildAmbience (ModuleScript dans ServerScriptService &gt; Build)
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">BuildAmbience</string><ProtectedString name="Source"><![CDATA[-- BuildAmbience (ModuleScript dans ServerScriptService > Build)
 -- Petits détails vivants : poussière qui flotte dans le hall, pendule de l'horloge,
 -- enseigne et lustre qui grésillent, lampadaire défaillant.
 
@@ -2251,6 +2830,19 @@ function Ambience.start(hotel)
 		pendulum.CFrame = base * CFrame.new(0, 0, -0.35)
 		local info = TweenInfo.new(1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
 		TweenService:Create(pendulum, info, { CFrame = base * CFrame.new(0, 0, 0.35) }):Play()
+	end
+
+	-- Feu de la cheminée de la réception : la lumière danse
+	local fireLight = hotel:FindFirstChild("FireLight", true)
+	if fireLight then
+		local base = fireLight.Brightness
+		local rng = Random.new()
+		task.spawn(function()
+			while fireLight.Parent do
+				fireLight.Brightness = base * rng:NextNumber(0.7, 1.25)
+				task.wait(rng:NextNumber(0.06, 0.18))
+			end
+		end)
 	end
 
 	-- Poussière dans l'air du hall
@@ -2319,7 +2911,7 @@ function Ambience.start(hotel)
 end
 
 return Ambience
-</ProtectedString></Properties></Item></Item><Item class="Script" referent="RBX8"><Properties><string name="Name">HotelBuilder</string><ProtectedString name="Source">-- HotelBuilder (Script dans ServerScriptService)
+]]></ProtectedString></Properties></Item></Item><Item class="Script" referent="RBX8"><Properties><string name="Name">HotelBuilder</string><ProtectedString name="Source">-- HotelBuilder (Script dans ServerScriptService)
 -- Construit l'hôtel au lancement en appelant les modules du dossier Build :
 -- extérieur (rue, escalier, façade), hall d'entrée, réception.
 
