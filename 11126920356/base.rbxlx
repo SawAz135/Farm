@@ -12,7 +12,7 @@ Config.Guests = {
 	FirstDelay = 4,          -- secondes avant le premier client
 	DelayBetween = { 6, 12 },-- pause entre deux clients (min, max)
 	Patience = 45,           -- le client repart s'il attend plus longtemps
-	WalkSpeed = 10,
+	WalkSpeed = 9,
 	StayTime = { 40, 70 },   -- durée avant que la chambre se libère (min, max)
 }
 
@@ -23,7 +23,7 @@ Config.Layout = {
 	FloorHeight = FH,
 	Entrance = Vector3.new(0, 3, -72),       -- trottoir, au pied du grand escalier (les clients apparaissent ici)
 	Door = Vector3.new(0, FH + 3, -34),      -- juste derrière la porte d'entrée, dans le hall
-	WaitSpot = Vector3.new(-15, FH + 3, -10.5), -- devant le comptoir de la réception
+	WaitSpot = Vector3.new(-16, FH + 3, -10.5), -- devant le comptoir de la réception
 	ArchPoint = Vector3.new(0, FH + 3, -9),  -- devant l'arche vers le couloir des chambres
 }
 
@@ -60,45 +60,450 @@ end
 
 return RoomData
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">GuestData</string><ProtectedString name="Source"><![CDATA[-- GuestData (ModuleScript dans ReplicatedStorage)
--- Les clients humains. Étape 1 : 8 clients, on en ajoutera jusqu'à 20+.
+-- Les clients humains. Chaque client a son look d'époque (1987) : coiffure, chapeau,
+-- manteau, cravate, lunettes, moustache, bagage. On en ajoutera jusqu'à 20+.
+--
+-- Style possible :
+--   Hair (Color3), HairStyle : "short" | "slick" | "curly" | "bun" | "long" | "bald"
+--   Hat : "fedora" | "cap" | "beret" | nil, HatColor
+--   Coat : "trench" | "blazer" | "dress" | nil, CoatColor
+--   Tie (Color3), Glasses, Mustache (true/false)
+--   Bag : "suitcase" | "briefcase" | "handbag" | nil, BagColor
+--   Shoes (Color3), Scale (taille, 1 = normale)
 
 local GuestData = {}
 
-local function guest(id, name, shirt, pants, skin)
-	return { Id = id, Name = name, Shirt = shirt, Pants = pants, Skin = skin }
+local function guest(id, name, shirt, pants, skin, style)
+	return { Id = id, Name = name, Shirt = shirt, Pants = pants, Skin = skin, Style = style or {} }
 end
 
 GuestData.Guests = {
-	guest(1, "M. Armand", Color3.fromRGB(120, 60, 50), Color3.fromRGB(40, 40, 55), Color3.fromRGB(224, 172, 139)),
-	guest(2, "Mme Lefèvre", Color3.fromRGB(70, 90, 120), Color3.fromRGB(60, 50, 50), Color3.fromRGB(240, 190, 160)),
-	guest(3, "M. Dubois", Color3.fromRGB(90, 110, 70), Color3.fromRGB(50, 45, 40), Color3.fromRGB(200, 150, 120)),
-	guest(4, "Mlle Castel", Color3.fromRGB(150, 110, 60), Color3.fromRGB(35, 35, 45), Color3.fromRGB(235, 185, 150)),
-	guest(5, "M. Okafor", Color3.fromRGB(60, 60, 90), Color3.fromRGB(30, 30, 35), Color3.fromRGB(120, 80, 60)),
-	guest(6, "Mme Ivanova", Color3.fromRGB(130, 50, 80), Color3.fromRGB(45, 40, 50), Color3.fromRGB(245, 205, 180)),
-	guest(7, "M. Tanaka", Color3.fromRGB(80, 80, 80), Color3.fromRGB(35, 40, 55), Color3.fromRGB(225, 180, 140)),
-	guest(8, "Mme Moreau", Color3.fromRGB(160, 150, 90), Color3.fromRGB(60, 55, 45), Color3.fromRGB(215, 165, 130)),
+	guest(1, "M. Armand", Color3.fromRGB(120, 60, 50), Color3.fromRGB(40, 40, 55), Color3.fromRGB(224, 172, 139), {
+		Hair = Color3.fromRGB(36, 28, 24), HairStyle = "short",
+		Hat = "fedora", HatColor = Color3.fromRGB(70, 58, 46),
+		Coat = "trench", CoatColor = Color3.fromRGB(140, 112, 76),
+		Tie = Color3.fromRGB(110, 24, 28), Mustache = true,
+		Bag = "suitcase", BagColor = Color3.fromRGB(100, 62, 34),
+		Shoes = Color3.fromRGB(30, 22, 18), Scale = 1.04,
+	}),
+	guest(2, "Mme Lefèvre", Color3.fromRGB(70, 90, 120), Color3.fromRGB(60, 50, 50), Color3.fromRGB(240, 190, 160), {
+		Hair = Color3.fromRGB(168, 160, 150), HairStyle = "bun",
+		Coat = "dress", CoatColor = Color3.fromRGB(52, 64, 92),
+		Bag = "handbag", BagColor = Color3.fromRGB(88, 40, 38),
+		Shoes = Color3.fromRGB(34, 26, 24), Scale = 0.96,
+	}),
+	guest(3, "M. Dubois", Color3.fromRGB(90, 110, 70), Color3.fromRGB(50, 45, 40), Color3.fromRGB(200, 150, 120), {
+		Hair = Color3.fromRGB(90, 70, 50), HairStyle = "short",
+		Hat = "cap", HatColor = Color3.fromRGB(60, 70, 52),
+		Coat = "blazer", CoatColor = Color3.fromRGB(74, 86, 56),
+		Glasses = true,
+		Bag = "briefcase", BagColor = Color3.fromRGB(52, 38, 28),
+		Shoes = Color3.fromRGB(40, 30, 24), Scale = 1.0,
+	}),
+	guest(4, "Mlle Castel", Color3.fromRGB(150, 110, 60), Color3.fromRGB(35, 35, 45), Color3.fromRGB(235, 185, 150), {
+		Hair = Color3.fromRGB(110, 60, 34), HairStyle = "long",
+		Coat = "blazer", CoatColor = Color3.fromRGB(126, 92, 52),
+		Bag = "handbag", BagColor = Color3.fromRGB(150, 40, 50),
+		Shoes = Color3.fromRGB(60, 24, 24), Scale = 0.97,
+	}),
+	guest(5, "M. Okafor", Color3.fromRGB(60, 60, 90), Color3.fromRGB(30, 30, 35), Color3.fromRGB(120, 80, 60), {
+		Hair = Color3.fromRGB(24, 20, 20), HairStyle = "curly",
+		Coat = "blazer", CoatColor = Color3.fromRGB(36, 40, 66),
+		Tie = Color3.fromRGB(160, 130, 50), Glasses = true,
+		Bag = "briefcase", BagColor = Color3.fromRGB(30, 24, 20),
+		Shoes = Color3.fromRGB(20, 16, 14), Scale = 1.08,
+	}),
+	guest(6, "Mme Ivanova", Color3.fromRGB(130, 50, 80), Color3.fromRGB(45, 40, 50), Color3.fromRGB(245, 205, 180), {
+		Hair = Color3.fromRGB(30, 24, 28), HairStyle = "long",
+		Hat = "beret", HatColor = Color3.fromRGB(130, 40, 70),
+		Coat = "dress", CoatColor = Color3.fromRGB(112, 36, 64),
+		Bag = "handbag", BagColor = Color3.fromRGB(30, 24, 30),
+		Shoes = Color3.fromRGB(24, 18, 22), Scale = 0.98,
+	}),
+	guest(7, "M. Tanaka", Color3.fromRGB(80, 80, 80), Color3.fromRGB(35, 40, 55), Color3.fromRGB(225, 180, 140), {
+		Hair = Color3.fromRGB(20, 20, 22), HairStyle = "slick",
+		Coat = "blazer", CoatColor = Color3.fromRGB(66, 66, 70),
+		Tie = Color3.fromRGB(150, 30, 36), Glasses = true,
+		Bag = "briefcase", BagColor = Color3.fromRGB(28, 28, 32),
+		Shoes = Color3.fromRGB(18, 18, 20), Scale = 1.0,
+	}),
+	guest(8, "Mme Moreau", Color3.fromRGB(160, 150, 90), Color3.fromRGB(60, 55, 45), Color3.fromRGB(215, 165, 130), {
+		Hair = Color3.fromRGB(150, 140, 130), HairStyle = "curly",
+		Coat = "blazer", CoatColor = Color3.fromRGB(150, 138, 84),
+		Bag = "suitcase", BagColor = Color3.fromRGB(92, 60, 50),
+		Shoes = Color3.fromRGB(50, 36, 30), Scale = 0.94,
+	}),
 }
 
 return GuestData
-]]></ProtectedString></Properties></Item><Item class="Folder" referent="RBX3"><Properties><string name="Name">Remotes</string></Properties><Item class="RemoteEvent" referent="RBX2"><Properties><string name="Name">ReceptionNotice</string></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX11"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX30"><Properties><string name="Name">Build</string></Properties><Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">BuildKit</string><ProtectedString name="Source"><![CDATA[-- BuildKit (ModuleScript dans ServerScriptService > Build)
+]]></ProtectedString></Properties></Item><Item class="Folder" referent="RBX3"><Properties><string name="Name">Remotes</string></Properties><Item class="RemoteEvent" referent="RBX2"><Properties><string name="Name">ReceptionNotice</string></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX11"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="ModuleScript" referent="RBX31"><Properties><string name="Name">GuestRig</string><ProtectedString name="Source"><![CDATA[-- GuestRig (ModuleScript dans ServerScriptService)
+-- Fabrique les clients : vrai personnage R6 (Motor6D) habillé selon GuestData.Style,
+-- avec nom, bulle de dialogue et clé. L'animation (marche, respiration, regard, gestes)
+-- est jouée côté joueur par le LocalScript GuestAnimator, à partir des attributs du modèle :
+--   Action ("Wave", "Nod", "Receive", "Angry"), Impatience (0 à 1), Carry (porte un bagage).
+
+local CollectionService = game:GetService("CollectionService")
+
+local GuestRig = {}
+
+local function part(parent, name, size, color, material, shape)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.CanCollide = false
+	p.CanTouch = false
+	p.Massless = true
+	if shape then
+		p.Shape = shape
+	end
+	p.Parent = parent
+	return p
+end
+
+-- Pièce collée à un membre (offset relatif au centre du membre)
+local function accessory(model, limb, name, size, offset, color, material, shape)
+	local p = part(model, name, size, color, material, shape)
+	local w = Instance.new("Weld")
+	w.Part0 = limb
+	w.Part1 = p
+	w.C0 = offset
+	w.Parent = p
+	return p
+end
+
+local UP = CFrame.Angles(0, 0, math.pi / 2) -- cylindre debout
+
+local function darker(c, k)
+	return c:Lerp(Color3.new(0, 0, 0), k)
+end
+
+local function motor(name, part0, part1, c0, c1)
+	local m = Instance.new("Motor6D")
+	m.Name = name
+	m.Part0 = part0
+	m.Part1 = part1
+	m.C0 = c0
+	m.C1 = c1
+	m.Parent = part0
+	return m
+end
+
+local FABRIC = Enum.Material.Fabric
+local METAL = Enum.Material.Metal
+
+local function dressTorso(model, torso, data, st, coat, coatColor)
+	local shirtColor = data.Shirt:Lerp(Color3.new(1, 1, 1), 0.5)
+	local dark = darker(coatColor, 0.25)
+	if coat == "trench" or coat == "blazer" then
+		accessory(model, torso, "Shirt", Vector3.new(0.55, 1.0, 0.05), CFrame.new(0, 0.45, -0.53), shirtColor, FABRIC)
+		for _, sx in ipairs({ -1, 1 }) do
+			accessory(model, torso, "Lapel", Vector3.new(0.34, 1.0, 0.06), CFrame.new(sx * 0.46, 0.4, -0.54), dark, FABRIC)
+		end
+		accessory(model, torso, "Collar", Vector3.new(1.15, 0.18, 1.1), CFrame.new(0, 0.95, 0.02), dark, FABRIC)
+		if st.Tie then
+			accessory(model, torso, "Tie", Vector3.new(0.15, 0.85, 0.04), CFrame.new(0, 0.4, -0.57), st.Tie, FABRIC)
+		end
+		for i = 0, 2 do
+			accessory(model, torso, "Button", Vector3.new(0.13, 0.13, 0.13), CFrame.new(0.32, 0.05 - i * 0.3, -0.55), Color3.fromRGB(150, 118, 56), METAL, Enum.PartType.Ball)
+		end
+		if coat == "trench" then
+			accessory(model, torso, "CoatSkirt", Vector3.new(2.1, 1.3, 1.1), CFrame.new(0, -1.0, 0), coatColor, FABRIC)
+			accessory(model, torso, "Belt", Vector3.new(2.12, 0.18, 1.12), CFrame.new(0, -0.35, 0), dark, FABRIC)
+			accessory(model, torso, "Epaulet", Vector3.new(2.1, 0.12, 1.1), CFrame.new(0, 0.9, 0), dark, FABRIC)
+		else
+			accessory(model, torso, "JacketHem", Vector3.new(2.05, 0.5, 1.05), CFrame.new(0, -0.8, 0), coatColor, FABRIC)
+		end
+	elseif coat == "dress" then
+		accessory(model, torso, "Neckline", Vector3.new(0.55, 0.3, 0.05), CFrame.new(0, 0.82, -0.53), data.Skin, FABRIC)
+		accessory(model, torso, "Waist", Vector3.new(2.05, 0.15, 1.05), CFrame.new(0, -0.45, 0), dark, FABRIC)
+		accessory(model, torso, "Skirt", Vector3.new(2.3, 1.5, 1.3), CFrame.new(0, -1.1, 0), coatColor, FABRIC)
+	else
+		accessory(model, torso, "Belt", Vector3.new(2.05, 0.18, 1.05), CFrame.new(0, -0.9, 0), Color3.fromRGB(40, 28, 20), FABRIC)
+		if st.Tie then
+			accessory(model, torso, "Tie", Vector3.new(0.15, 0.85, 0.04), CFrame.new(0, 0.4, -0.52), st.Tie, FABRIC)
+		end
+	end
+end
+
+local function dressHead(model, head, st)
+	local hair = st.Hair or Color3.fromRGB(40, 30, 24)
+	local style = st.HairStyle or "short"
+	local function h(name, size, offset, shape)
+		return accessory(model, head, name, size, offset, hair, FABRIC, shape)
+	end
+	if style == "short" or style == "bun" then
+		h("Hair", Vector3.new(1.32, 0.42, 1.32), CFrame.new(0, 0.52, 0))
+		h("Hair", Vector3.new(1.3, 0.7, 0.3), CFrame.new(0, 0.2, 0.52))
+		for _, sx in ipairs({ -1, 1 }) do
+			h("Hair", Vector3.new(0.14, 0.45, 0.9), CFrame.new(sx * 0.62, 0.28, 0.05))
+		end
+		if style == "bun" then
+			h("Bun", Vector3.new(0.6, 0.6, 0.6), CFrame.new(0, 0.65, 0.45), Enum.PartType.Ball)
+		end
+	elseif style == "slick" then
+		h("Hair", Vector3.new(1.3, 0.3, 1.3), CFrame.new(0, 0.54, 0.02))
+		h("Hair", Vector3.new(1.28, 0.55, 0.25), CFrame.new(0, 0.25, 0.55))
+	elseif style == "curly" then
+		local spots = {
+			{ 0, 0.62, 0 }, { -0.35, 0.55, 0.15 }, { 0.35, 0.55, 0.15 }, { -0.35, 0.55, -0.2 },
+			{ 0.35, 0.55, -0.2 }, { 0, 0.6, 0.38 }, { -0.55, 0.3, 0.25 }, { 0.55, 0.3, 0.25 },
+			{ -0.45, 0.1, 0.45 }, { 0.45, 0.1, 0.45 },
+		}
+		for _, s in ipairs(spots) do
+			h("Curl", Vector3.new(0.55, 0.55, 0.55), CFrame.new(s[1], s[2], s[3]), Enum.PartType.Ball)
+		end
+	elseif style == "long" then
+		h("Hair", Vector3.new(1.34, 0.4, 1.34), CFrame.new(0, 0.52, 0.02))
+		h("Hair", Vector3.new(1.35, 1.9, 0.3), CFrame.new(0, -0.35, 0.58))
+		for _, sx in ipairs({ -1, 1 }) do
+			h("Hair", Vector3.new(0.15, 1.0, 0.8), CFrame.new(sx * 0.65, -0.05, 0.2))
+		end
+	end
+
+	-- Chapeaux
+	if st.Hat then
+		local hc = st.HatColor or Color3.fromRGB(60, 50, 44)
+		if st.Hat == "fedora" then
+			accessory(model, head, "HatBrim", Vector3.new(0.1, 2.0, 2.0), CFrame.new(0, 0.62, 0) * UP, hc, FABRIC, Enum.PartType.Cylinder)
+			accessory(model, head, "HatCrown", Vector3.new(1.34, 0.7, 1.34), CFrame.new(0, 0.95, 0), hc, FABRIC)
+			accessory(model, head, "HatBand", Vector3.new(1.4, 0.16, 1.4), CFrame.new(0, 0.74, 0), st.Tie or darker(hc, 0.5), FABRIC)
+		elseif st.Hat == "cap" then
+			accessory(model, head, "HatCrown", Vector3.new(1.36, 0.45, 1.36), CFrame.new(0, 0.62, 0), hc, FABRIC)
+			accessory(model, head, "HatVisor", Vector3.new(1.1, 0.08, 0.7), CFrame.new(0, 0.5, -0.85), darker(hc, 0.3), FABRIC)
+		elseif st.Hat == "beret" then
+			accessory(model, head, "HatBeret", Vector3.new(0.28, 1.9, 1.9), CFrame.new(0, 0.68, 0.05) * UP, hc, FABRIC, Enum.PartType.Cylinder)
+			accessory(model, head, "HatStem", Vector3.new(0.14, 0.14, 0.14), CFrame.new(0, 0.86, 0.05), darker(hc, 0.4), FABRIC, Enum.PartType.Ball)
+		end
+	end
+
+	-- Lunettes et moustache
+	if st.Glasses then
+		for _, sx in ipairs({ -1, 1 }) do
+			accessory(model, head, "Lens", Vector3.new(0.36, 0.26, 0.03), CFrame.new(sx * 0.3, 0.08, -0.65), Color3.fromRGB(40, 40, 40), Enum.Material.Glass).Transparency = 0.55
+			accessory(model, head, "GlassesArm", Vector3.new(0.03, 0.03, 0.8), CFrame.new(sx * 0.62, 0.12, -0.25), Color3.fromRGB(20, 20, 20), METAL)
+		end
+		accessory(model, head, "GlassesBridge", Vector3.new(0.2, 0.04, 0.03), CFrame.new(0, 0.12, -0.65), Color3.fromRGB(20, 20, 20), METAL)
+	end
+	if st.Mustache then
+		accessory(model, head, "Mustache", Vector3.new(0.55, 0.1, 0.07), CFrame.new(0, -0.17, -0.64), hair, FABRIC)
+	end
+end
+
+local function addBag(model, rightArm, st)
+	local c = st.BagColor or Color3.fromRGB(80, 56, 40)
+	local dark = Color3.fromRGB(24, 20, 18)
+	if st.Bag == "suitcase" then
+		accessory(model, rightArm, "Suitcase", Vector3.new(0.45, 1.3, 1.7), CFrame.new(0.35, -1.7, 0), c, Enum.Material.Leather)
+		accessory(model, rightArm, "SuitcaseHandle", Vector3.new(0.08, 0.25, 0.4), CFrame.new(0.35, -1.0, 0), dark, METAL)
+		accessory(model, rightArm, "SuitcaseClasp", Vector3.new(0.5, 0.1, 0.2), CFrame.new(0.35, -1.6, 0), Color3.fromRGB(150, 118, 56), METAL)
+	elseif st.Bag == "briefcase" then
+		accessory(model, rightArm, "Briefcase", Vector3.new(0.35, 0.95, 1.35), CFrame.new(0.3, -1.5, 0), c, Enum.Material.Leather)
+		accessory(model, rightArm, "BriefcaseHandle", Vector3.new(0.08, 0.2, 0.5), CFrame.new(0.3, -1.0, 0), dark, METAL)
+	elseif st.Bag == "handbag" then
+		accessory(model, rightArm, "Handbag", Vector3.new(0.4, 0.65, 0.85), CFrame.new(0.2, -1.3, 0), c, Enum.Material.Leather)
+		accessory(model, rightArm, "HandbagStrap", Vector3.new(0.06, 0.3, 0.5), CFrame.new(0.15, -0.95, 0), dark, Enum.Material.Leather)
+	end
+end
+
+-- Construit un client et le renvoie (pas encore dans le Workspace)
+function GuestRig.build(data)
+	local st = data.Style or {}
+	local coat = st.Coat
+	local coatColor = st.CoatColor or data.Shirt
+	local torsoColor = coat and coatColor or data.Shirt
+	local sleeve = coat and coatColor or data.Shirt
+	local legColor = (coat == "dress") and data.Skin or data.Pants
+
+	local model = Instance.new("Model")
+	model.Name = "Guest_" .. data.Name
+
+	local root = part(model, "HumanoidRootPart", Vector3.new(2, 2, 1), data.Shirt)
+	root.Transparency = 1
+	root.CanCollide = true
+	root.Massless = false
+	root.CFrame = CFrame.new(0, 0, 0)
+	model.PrimaryPart = root
+
+	local torso = part(model, "Torso", Vector3.new(2, 2, 1), torsoColor, FABRIC)
+	torso.CFrame = CFrame.new(0, 0, 0)
+
+	local head = part(model, "Head", Vector3.new(2, 1, 1), data.Skin)
+	head.CFrame = CFrame.new(0, 1.5, 0)
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Head
+	mesh.Scale = Vector3.new(1.25, 1.25, 1.25)
+	mesh.Parent = head
+	local face = Instance.new("Decal")
+	face.Name = "face"
+	face.Face = Enum.NormalId.Front
+	face.Texture = "rbxasset://textures/face.png"
+	face.Parent = head
+
+	local rightArm = part(model, "Right Arm", Vector3.new(1, 2, 1), sleeve, FABRIC)
+	rightArm.CFrame = CFrame.new(1.5, 0, 0)
+	local leftArm = part(model, "Left Arm", Vector3.new(1, 2, 1), sleeve, FABRIC)
+	leftArm.CFrame = CFrame.new(-1.5, 0, 0)
+	local rightLeg = part(model, "Right Leg", Vector3.new(1, 2, 1), legColor, FABRIC)
+	rightLeg.CFrame = CFrame.new(0.5, -2, 0)
+	local leftLeg = part(model, "Left Leg", Vector3.new(1, 2, 1), legColor, FABRIC)
+	leftLeg.CFrame = CFrame.new(-0.5, -2, 0)
+
+	-- Articulations R6 (mêmes valeurs que les personnages Roblox)
+	local rootRot = CFrame.new(0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0)
+	motor("RootJoint", root, torso, rootRot, rootRot)
+	motor("Neck", torso, head, CFrame.new(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0), CFrame.new(0, -0.5, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0))
+	motor("Right Shoulder", torso, rightArm, CFrame.new(1, 0.5, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0), CFrame.new(-0.5, 0.5, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0))
+	motor("Left Shoulder", torso, leftArm, CFrame.new(-1, 0.5, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0), CFrame.new(0.5, 0.5, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0))
+	motor("Right Hip", torso, rightLeg, CFrame.new(1, -1, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0), CFrame.new(0.5, 1, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0))
+	motor("Left Hip", torso, leftLeg, CFrame.new(-1, -1, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0), CFrame.new(-0.5, 1, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0))
+
+	-- Habits
+	dressTorso(model, torso, data, st, coat, coatColor)
+	dressHead(model, head, st)
+	local cuffColor = data.Shirt:Lerp(Color3.new(1, 1, 1), 0.6)
+	for _, arm in ipairs({ rightArm, leftArm }) do
+		accessory(model, arm, "Hand", Vector3.new(0.96, 0.45, 0.96), CFrame.new(0, -0.78, 0), data.Skin)
+		if coat and coat ~= "dress" then
+			accessory(model, arm, "Cuff", Vector3.new(1.02, 0.12, 1.02), CFrame.new(0, -0.5, 0), cuffColor, FABRIC)
+		end
+	end
+	local shoes = st.Shoes or Color3.fromRGB(30, 24, 20)
+	for _, leg in ipairs({ rightLeg, leftLeg }) do
+		accessory(model, leg, "Shoe", Vector3.new(1.04, 0.4, 1.2), CFrame.new(0, -0.8, -0.08), shoes, Enum.Material.Leather)
+	end
+
+	-- Bagage (porté dans la main droite) et clé (cachée jusqu'à la remise)
+	addBag(model, rightArm, st)
+	local brass = Color3.fromRGB(190, 150, 70)
+	local keyParts = {
+		accessory(model, leftArm, "KeyPart", Vector3.new(0.3, 0.3, 0.3), CFrame.new(0, -1.05, 0), brass, METAL, Enum.PartType.Ball),
+		accessory(model, leftArm, "KeyPart", Vector3.new(0.07, 0.45, 0.07), CFrame.new(0, -1.35, 0), brass, METAL),
+		accessory(model, leftArm, "KeyPart", Vector3.new(0.2, 0.07, 0.07), CFrame.new(0.1, -1.5, 0), brass, METAL),
+	}
+	for _, k in ipairs(keyParts) do
+		k.Transparency = 1
+	end
+
+	local humanoid = Instance.new("Humanoid")
+	humanoid.RigType = Enum.HumanoidRigType.R6
+	humanoid.HipHeight = 0
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	humanoid.Parent = model
+
+	-- Nom au-dessus de la tête
+	local tag = Instance.new("BillboardGui")
+	tag.Name = "NameTag"
+	tag.Size = UDim2.fromOffset(160, 24)
+	tag.StudsOffset = Vector3.new(0, 1.7, 0)
+	tag.MaxDistance = 45
+	tag.Adornee = head
+	tag.Parent = head
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.Font = Enum.Font.Code
+	text.TextSize = 17
+	text.TextColor3 = Color3.fromRGB(235, 220, 180)
+	text.TextStrokeTransparency = 0.3
+	text.Text = data.Name
+	text.Parent = tag
+
+	local scale = st.Scale or 1
+	if math.abs(scale - 1) > 0.01 then
+		model:ScaleTo(scale)
+	end
+
+	model:SetAttribute("Action", "")
+	model:SetAttribute("Impatience", 0)
+	model:SetAttribute("Carry", st.Bag ~= nil)
+	CollectionService:AddTag(model, "Guest")
+
+	return model
+end
+
+-- Bulle de dialogue au-dessus de la tête
+function GuestRig.say(model, message, duration)
+	local head = model:FindFirstChild("Head")
+	if not head then
+		return
+	end
+	local old = head:FindFirstChild("Speech")
+	if old then
+		old:Destroy()
+	end
+
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Speech"
+	gui.Size = UDim2.fromOffset(230, 46)
+	gui.StudsOffset = Vector3.new(0, 3.1, 0)
+	gui.MaxDistance = 60
+	gui.Adornee = head
+	gui.Parent = head
+
+	local frame = Instance.new("Frame")
+	frame.Size = UDim2.fromScale(1, 1)
+	frame.BackgroundColor3 = Color3.fromRGB(232, 222, 196)
+	frame.BackgroundTransparency = 0.08
+	frame.BorderSizePixel = 0
+	frame.Parent = gui
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = frame
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(40, 30, 22)
+	stroke.Thickness = 2
+	stroke.Parent = frame
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, -12, 1, -6)
+	label.Position = UDim2.fromOffset(6, 3)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.Code
+	label.TextSize = 14
+	label.TextWrapped = true
+	label.TextColor3 = Color3.fromRGB(40, 30, 22)
+	label.Text = message
+	label.Parent = frame
+
+	task.delay(duration or 3.5, function()
+		if gui.Parent then
+			gui:Destroy()
+		end
+	end)
+end
+
+function GuestRig.showKey(model)
+	for _, d in ipairs(model:GetDescendants()) do
+		if d.Name == "KeyPart" then
+			d.Transparency = 0
+		end
+	end
+end
+
+return GuestRig
+]]></ProtectedString></Properties></Item><Item class="Folder" referent="RBX30"><Properties><string name="Name">Build</string></Properties><Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">BuildKit</string><ProtectedString name="Source"><![CDATA[-- BuildKit (ModuleScript dans ServerScriptService > Build)
 -- Petits outils pour construire l'hôtel : pièces, lumières, textes, tableaux, tapis à motifs.
 
 local Kit = {}
 
 Kit.Colors = {
-	Gold = Color3.fromRGB(208, 158, 58),
-	Brass = Color3.fromRGB(186, 146, 72),
-	DarkWood = Color3.fromRGB(66, 41, 26),
-	MidWood = Color3.fromRGB(98, 62, 38),
-	LightWood = Color3.fromRGB(138, 92, 56),
+	Gold = Color3.fromRGB(160, 120, 48),
+	Brass = Color3.fromRGB(140, 108, 56),
+	DarkWood = Color3.fromRGB(44, 27, 18),
+	MidWood = Color3.fromRGB(70, 44, 28),
+	LightWood = Color3.fromRGB(100, 66, 40),
 	HallGreen = Color3.fromRGB(84, 102, 88),
 	Wainscot = Color3.fromRGB(226, 222, 210),
 	WainscotPanel = Color3.fromRGB(240, 236, 226),
 	CeilingTan = Color3.fromRGB(190, 168, 130),
 	Plaster = Color3.fromRGB(214, 200, 174),
-	Cream = Color3.fromRGB(255, 236, 196),
-	Warm = Color3.fromRGB(255, 214, 150),
-	Velvet = Color3.fromRGB(128, 38, 44),
+	Cream = Color3.fromRGB(235, 205, 150),
+	Warm = Color3.fromRGB(255, 190, 110),
+	Velvet = Color3.fromRGB(92, 26, 32),
 	Iron = Color3.fromRGB(30, 30, 34),
 }
 
@@ -244,10 +649,10 @@ end
 
 -- Tapis à motifs rouge, orange et or (tuile carrée posée sur le sol)
 Kit.CarpetColors = {
-	Base = Color3.fromRGB(118, 32, 26),
-	Orange = Color3.fromRGB(184, 88, 40),
-	Dark = Color3.fromRGB(88, 22, 20),
-	Gold = Color3.fromRGB(216, 162, 68),
+	Base = Color3.fromRGB(84, 24, 20),
+	Orange = Color3.fromRGB(130, 64, 30),
+	Dark = Color3.fromRGB(58, 15, 14),
+	Gold = Color3.fromRGB(160, 118, 50),
 }
 
 local function diamond(gui, x, y, size, color)
@@ -308,12 +713,12 @@ local Kit = require(script.Parent:WaitForChild("BuildKit"))
 local C = Kit.Colors
 local FH = Config.Layout.FloorHeight
 
-local BRICK = Color3.fromRGB(122, 84, 70)
-local STONE = Color3.fromRGB(104, 96, 88)
-local STONE_LIGHT = Color3.fromRGB(150, 140, 126)
-local ASPHALT = Color3.fromRGB(34, 34, 38)
-local CONCRETE = Color3.fromRGB(128, 124, 118)
-local RUNNER = Color3.fromRGB(120, 26, 28)
+local BRICK = Color3.fromRGB(88, 58, 48)
+local STONE = Color3.fromRGB(70, 64, 58)
+local STONE_LIGHT = Color3.fromRGB(104, 96, 86)
+local ASPHALT = Color3.fromRGB(22, 22, 25)
+local CONCRETE = Color3.fromRGB(84, 80, 76)
+local RUNNER = Color3.fromRGB(86, 18, 20)
 
 local STEPS = 12
 local RISE = FH / STEPS
@@ -388,13 +793,13 @@ local function buildFacade(f)
 	Kit.part(facade, "DoorHeader", Vector3.new(11.4, 0.8, 2.4), Vector3.new(0, FH + 11.4, FACADE_Z + 1), C.Gold, Enum.Material.Metal)
 
 	-- Auvent rouge avec ses équerres
-	local canopy = Kit.part(facade, "Canopy", Vector3.new(16, 0.5, 6), Vector3.new(0, FH + 12.4, FACADE_Z - 3), Color3.fromRGB(116, 28, 30), Enum.Material.Fabric)
+	local canopy = Kit.part(facade, "Canopy", Vector3.new(16, 0.5, 6), Vector3.new(0, FH + 12.4, FACADE_Z - 3), Color3.fromRGB(80, 20, 22), Enum.Material.Fabric)
 	Kit.part(facade, "CanopyEdge", Vector3.new(16.4, 0.6, 0.4), Vector3.new(0, FH + 12.1, FACADE_Z - 6), C.Gold, Enum.Material.Metal)
 	for _, x in ipairs({ -6.5, 6.5 }) do
 		Kit.beam(facade, "Strut", Vector3.new(x, FH + 8.4, FACADE_Z), Vector3.new(x, FH + 12.1, FACADE_Z - 4.2), 0.35, C.Iron, Enum.Material.Metal)
 		-- lanterne
 		local lantern = Kit.ball(facade, "Lantern", 1.3, Vector3.new(x * 1.35, FH + 9.6, FACADE_Z - 0.9), C.Warm, Enum.Material.Neon)
-		Kit.light(lantern, 22, 1, C.Warm)
+		Kit.light(lantern, 16, 0.8, C.Warm)
 		Kit.part(facade, "LanternBar", Vector3.new(0.25, 0.25, 1.1), Vector3.new(x * 1.35, FH + 10.4, FACADE_Z - 0.5), C.Iron, Enum.Material.Metal)
 	end
 
@@ -411,13 +816,13 @@ local function buildFacade(f)
 			for _, y in ipairs({ FH + 6, FH + 17 }) do
 				n += 1
 				local lit = (n % 3 == 0)
-				Kit.part(facade, "WindowFrame", Vector3.new(4.6, 5.8, 0.6), Vector3.new(sideSign * x, y, FACADE_Z - 0.2), Color3.fromRGB(150, 116, 52), Enum.Material.Metal)
+				Kit.part(facade, "WindowFrame", Vector3.new(4.6, 5.8, 0.6), Vector3.new(sideSign * x, y, FACADE_Z - 0.2), Color3.fromRGB(110, 84, 40), Enum.Material.Metal)
 				Kit.part(
 					facade,
 					"Window",
 					Vector3.new(3.8, 5, 0.4),
 					Vector3.new(sideSign * x, y, FACADE_Z - 0.1),
-					lit and Color3.fromRGB(190, 140, 70) or Color3.fromRGB(14, 18, 28),
+					lit and Color3.fromRGB(140, 98, 46) or Color3.fromRGB(14, 18, 28),
 					lit and Enum.Material.Neon or Enum.Material.Glass
 				)
 			end
@@ -461,7 +866,7 @@ local function buildDecor(f)
 		Kit.part(decor, "LampPole", Vector3.new(0.6, 13, 0.6), Vector3.new(x, 6.5, z), C.Iron, Enum.Material.Metal)
 		Kit.part(decor, "LampArm", Vector3.new(0.4, 0.4, 3.2), Vector3.new(x, 13, z + 1.5), C.Iron, Enum.Material.Metal)
 		local head = Kit.ball(decor, "LampHead", 1.9, Vector3.new(x, 12.5, z + 3), C.Warm, Enum.Material.Neon)
-		Kit.light(head, 44, 1.3, C.Warm)
+		Kit.light(head, 34, 1, C.Warm)
 	end
 
 	-- Buissons de chaque côté de l'escalier
@@ -548,7 +953,8 @@ end
 
 local function sconce(f, x, y, z)
 	Kit.part(f, "SconceBracket", Vector3.new(0.4, 1.2, 0.5), Vector3.new(x, y, z), C.Brass, Enum.Material.Metal)
-	Kit.part(f, "SconceBulb", Vector3.new(0.6, 0.9, 0.6), Vector3.new(x + (x < 0 and 0.3 or -0.3), y + 0.8, z), C.Cream, Enum.Material.Neon)
+	local bulb = Kit.part(f, "SconceBulb", Vector3.new(0.6, 0.9, 0.6), Vector3.new(x + (x < 0 and 0.3 or -0.3), y + 0.8, z), C.Cream, Enum.Material.Neon)
+	Kit.light(bulb, 12, 0.45, C.Warm)
 end
 
 local function pendant(f, x, z)
@@ -556,7 +962,7 @@ local function pendant(f, x, z)
 	Kit.cylinder(f, "PendantChain", 3, 0.1, Vector3.new(x, ceilingY - 1.5, z), C.Brass, Enum.Material.Metal)
 	Kit.cylinder(f, "PendantCap", 0.4, 1, Vector3.new(x, ceilingY - 3.1, z), C.Brass, Enum.Material.Metal)
 	local globe = Kit.ball(f, "PendantGlobe", 2.2, Vector3.new(x, ceilingY - 4.2, z), C.Cream, Enum.Material.Neon)
-	Kit.light(globe, 30, 1.3, C.Warm)
+	Kit.light(globe, 26, 0.9, C.Warm)
 end
 
 function Lobby.build(hotel)
@@ -565,8 +971,8 @@ function Lobby.build(hotel)
 	f.Parent = hotel
 
 	-- Sol en parquet, plafond
-	Kit.part(f, "Floor", Vector3.new(46, 1, 35), Vector3.new(0, FH - 0.5, -22.5), Color3.fromRGB(88, 56, 34), Enum.Material.WoodPlanks)
-	Kit.part(f, "Ceiling", Vector3.new(46, 1, 35), Vector3.new(0, FH + H + 0.5, -22.5), Color3.fromRGB(204, 188, 158))
+	Kit.part(f, "Floor", Vector3.new(46, 1, 35), Vector3.new(0, FH - 0.5, -22.5), Color3.fromRGB(56, 35, 22), Enum.Material.WoodPlanks)
+	Kit.part(f, "Ceiling", Vector3.new(46, 1, 35), Vector3.new(0, FH + H + 0.5, -22.5), Color3.fromRGB(88, 74, 58))
 
 	-- Poutres du plafond
 	for _, z in ipairs({ -34, -22, -10 }) do
@@ -596,10 +1002,10 @@ function Lobby.build(hotel)
 	end
 
 	-- Mur nord : alcôve de la réception (à gauche), arche du couloir (au centre)
-	Kit.part(f, "NorthA", Vector3.new(4, H, 1), Vector3.new(-21, FH + H / 2, -5.5), C.DarkWood, Enum.Material.Wood)
+	Kit.part(f, "NorthA", Vector3.new(1.6, H, 1), Vector3.new(-22.2, FH + H / 2, -5.5), C.DarkWood, Enum.Material.Wood)
 	Kit.part(f, "NorthB", Vector3.new(3, H, 1), Vector3.new(-6.5, FH + H / 2, -5.5), C.DarkWood, Enum.Material.Wood)
 	Kit.part(f, "NorthC", Vector3.new(18, H, 1), Vector3.new(14, FH + H / 2, -5.5), C.DarkWood, Enum.Material.Wood)
-	Kit.part(f, "AlcoveLintel", Vector3.new(11, H - 9.8, 1), Vector3.new(-13.5, FH + 9.8 + (H - 9.8) / 2, -5.5), C.DarkWood, Enum.Material.Wood)
+	Kit.part(f, "AlcoveLintel", Vector3.new(13.8, H - 11.5, 1), Vector3.new(-14.5, FH + 11.5 + (H - 11.5) / 2, -5.5), C.DarkWood, Enum.Material.Wood)
 	Kit.part(f, "HallLintel", Vector3.new(10, H - 9, 1), Vector3.new(0, FH + 9 + (H - 9) / 2, -5.5), C.DarkWood, Enum.Material.Wood)
 	Kit.raisedPanels(f, "x", -6, 6.4, 21.6, FH + 2.5, 4, -1, C.MidWood, 3.2, 1)
 	Kit.raisedPanels(f, "x", -6, 6.4, 21.6, FH + 8.2, 5.4, -1, C.MidWood, 3.2, 1)
@@ -613,13 +1019,13 @@ function Lobby.build(hotel)
 	Kit.label(plaque, "PlaqueGui", Enum.NormalId.Front, "CHAMBRES 001 - 010", C.Gold, 50)
 
 	-- Tapis du hall (tuiles à motifs) et sa bordure
-	Kit.part(f, "RugBorder", Vector3.new(17, 0.1, 25), Vector3.new(0, FH + 0.05, -22), Color3.fromRGB(56, 16, 16), Enum.Material.Fabric)
+	Kit.part(f, "RugBorder", Vector3.new(17, 0.1, 25), Vector3.new(0, FH + 0.05, -22), Color3.fromRGB(38, 11, 11), Enum.Material.Fabric)
 	for ix, x in ipairs({ -4, 4 }) do
 		for iz, z in ipairs({ -30, -22, -14 }) do
 			Kit.carpetTile(f, "Rug" .. ix .. iz, Vector3.new(x, FH + 0.1, z), 8)
 		end
 	end
-	Kit.part(f, "DoorMat", Vector3.new(7, 0.1, 3), Vector3.new(0, FH + 0.05, -35.5), Color3.fromRGB(110, 20, 22), Enum.Material.Fabric)
+	Kit.part(f, "DoorMat", Vector3.new(7, 0.1, 3), Vector3.new(0, FH + 0.05, -35.5), Color3.fromRGB(76, 14, 16), Enum.Material.Fabric)
 
 	-- Fauteuils, table basse, horloge
 	armchair(f, CFrame.new(17.6, FH, -27) * CFrame.Angles(0, math.rad(90), 0))
@@ -661,8 +1067,9 @@ end
 
 return Lobby
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">BuildReception</string><ProtectedString name="Source"><![CDATA[-- BuildReception (ModuleScript dans ServerScriptService > Build)
--- La réception d'après la photo : alcôve en bois sculpté, colonnes, poutre à denticules,
--- comptoir orné de motifs dorés, casier à clés, lampe de banquier, lustres en verre.
+-- La réception, version agrandie et vieillie : grande salle en bois sculpté qui s'étend
+-- derrière le hall, colonnes, poutre à denticules, long comptoir orné, grand casier à clés,
+-- lampe de banquier, lustres en verre dépoli.
 -- Le comptoir porte la touche E (RoomPrompt) et l'écran du registre.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -673,79 +1080,93 @@ local Kit = require(script.Parent:WaitForChild("BuildKit"))
 local C = Kit.Colors
 local FH = Config.Layout.FloorHeight
 
-local AH = 9.8 -- hauteur intérieure de l'alcôve
-local CX = -13.5 -- centre de l'alcôve (x)
+local AH = 11.5 -- hauteur intérieure de la salle
+local XE, XW = -7.5, -34 -- murs est et ouest de la salle (x)
+local CX = (XE + XW) / 2 -- centre de la salle (x) : -20.75
+local ZBACK = 13.5 -- mur du fond (z)
+local ZMID = 3.75 -- centre des murs latéraux (z)
+local SHIFT = 7 -- décalage du meuble du fond par rapport à l'ancienne version
+local OC = -14.5 -- centre de l'ouverture sur le hall
 local TOP = FH + 3.8 -- dessus du comptoir
 
 local Reception = {}
 
 local function buildAlcove(f)
 	-- Sol et murs
-	Kit.part(f, "AlcoveFloor", Vector3.new(13, 1, 12), Vector3.new(CX, FH - 0.5, 0), Color3.fromRGB(70, 44, 28), Enum.Material.WoodPlanks)
-	Kit.part(f, "AlcoveWestWall", Vector3.new(1, AH, 11.5), Vector3.new(-19.5, FH + AH / 2, 0.25), Color3.fromRGB(150, 66, 74), Enum.Material.SmoothPlastic)
-	Kit.part(f, "AlcoveWestWainscot", Vector3.new(0.3, 3.6, 11), Vector3.new(-18.85, FH + 1.8, 0.25), C.DarkWood, Enum.Material.Wood)
-	Kit.part(f, "AlcoveWestRail", Vector3.new(0.4, 0.3, 11), Vector3.new(-18.8, FH + 3.7, 0.25), C.Gold, Enum.Material.Metal)
-	Kit.part(f, "AlcoveEastWall", Vector3.new(1, AH, 11.5), Vector3.new(-7.5, FH + AH / 2, 0.25), Color3.fromRGB(62, 40, 26), Enum.Material.Wood)
-	Kit.raisedPanels(f, "z", -8, -4, 5.6, FH + 3, 4.4, 1, C.MidWood, 2.2, 0.6)
-	Kit.raisedPanels(f, "z", -8, -4, 5.6, FH + 7.6, 3.6, 1, C.MidWood, 2.2, 0.6)
-	Kit.part(f, "AlcoveBackWall", Vector3.new(13, AH, 1), Vector3.new(CX, FH + AH / 2, 6.5), Color3.fromRGB(62, 40, 26), Enum.Material.Wood)
-	Kit.part(f, "AlcoveCeiling", Vector3.new(13, 0.6, 12), Vector3.new(CX, FH + AH + 0.3, 0), C.DarkWood, Enum.Material.Wood)
-	for _, z in ipairs({ -3, 2 }) do
-		Kit.part(f, "AlcoveBeam", Vector3.new(13, 0.5, 0.8), Vector3.new(CX, FH + AH - 0.25, z), C.MidWood, Enum.Material.Wood)
+	Kit.part(f, "AlcoveFloor", Vector3.new(27.5, 1, 19), Vector3.new(CX, FH - 0.5, 4), Color3.fromRGB(44, 28, 18), Enum.Material.WoodPlanks)
+	Kit.part(f, "AlcoveWestWall", Vector3.new(1, AH, 18.5), Vector3.new(XW, FH + AH / 2, ZMID), Color3.fromRGB(104, 48, 54), Enum.Material.SmoothPlastic)
+	Kit.part(f, "AlcoveWestWainscot", Vector3.new(0.3, 3.6, 18), Vector3.new(XW + 0.65, FH + 1.8, ZMID), C.DarkWood, Enum.Material.Wood)
+	Kit.part(f, "AlcoveWestRail", Vector3.new(0.4, 0.3, 18), Vector3.new(XW + 0.7, FH + 3.7, ZMID), C.Gold, Enum.Material.Metal)
+	Kit.part(f, "AlcoveEastWall", Vector3.new(1, AH, 18.5), Vector3.new(XE, FH + AH / 2, ZMID), Color3.fromRGB(40, 26, 17), Enum.Material.Wood)
+	Kit.raisedPanels(f, "z", XE - 0.5, -4, 12.4, FH + 3, 4.4, -1, C.MidWood, 2.2, 0.6)
+	Kit.raisedPanels(f, "z", XE - 0.5, -4, 12.4, FH + 8, 4, -1, C.MidWood, 2.2, 0.6)
+	Kit.part(f, "AlcoveBackWall", Vector3.new(27.5, AH, 1), Vector3.new(CX, FH + AH / 2, ZBACK), Color3.fromRGB(40, 26, 17), Enum.Material.Wood)
+	Kit.part(f, "AlcoveFrontWall", Vector3.new(11.5, AH, 1), Vector3.new(-28.75, FH + AH / 2, -5.5), C.DarkWood, Enum.Material.Wood)
+	Kit.part(f, "AlcoveCeiling", Vector3.new(27, 0.6, 19), Vector3.new(CX, FH + AH + 0.3, 4), C.DarkWood, Enum.Material.Wood)
+	for _, z in ipairs({ -2, 3, 8 }) do
+		Kit.part(f, "AlcoveBeam", Vector3.new(27, 0.5, 0.8), Vector3.new(CX, FH + AH - 0.25, z), C.MidWood, Enum.Material.Wood)
 	end
 
-	-- Plaque « 35 » et cadre sur le mur rose
-	local plaque = Kit.part(f, "Plaque35", Vector3.new(0.1, 1.6, 1.2), Vector3.new(-18.95, FH + 5.6, -1.2), Color3.fromRGB(240, 236, 226))
-	Kit.label(plaque, "PlaqueGui", Enum.NormalId.Right, "35", Color3.fromRGB(190, 40, 40), 60, Enum.Font.GothamBold)
-	Kit.painting(f, Vector3.new(-18.8, FH + 6.4, 2.6), Vector3.new(1, 0, 0), 2.4, 3, 21)
+	-- Vieux tapis de la salle
+	Kit.part(f, "AlcoveRugBorder", Vector3.new(17, 0.1, 9), Vector3.new(CX, FH + 0.05, 4), Color3.fromRGB(40, 12, 12), Enum.Material.Fabric)
+	for i, dx in ipairs({ -4, 4 }) do
+		Kit.carpetTile(f, "AlcoveRug" .. i, Vector3.new(CX + dx, FH + 0.1, 4), 8)
+	end
+
+	-- Plaque « 35 » et cadres sur le mur rose
+	local plaque = Kit.part(f, "Plaque35", Vector3.new(0.1, 1.6, 1.2), Vector3.new(XW + 0.55, FH + 6.2, 0), Color3.fromRGB(214, 208, 194))
+	Kit.label(plaque, "PlaqueGui", Enum.NormalId.Right, "35", Color3.fromRGB(150, 32, 32), 60, Enum.Font.GothamBold)
+	Kit.painting(f, Vector3.new(XW + 0.7, FH + 7, 4.5), Vector3.new(1, 0, 0), 2.4, 3, 21)
+	Kit.painting(f, Vector3.new(XW + 0.7, FH + 7, 9), Vector3.new(1, 0, 0), 3.4, 4.4, 22)
 
 	-- Colonnes sculptées de chaque côté de l'ouverture
-	for _, x in ipairs({ -19.4, -7.6 }) do
+	for _, x in ipairs({ -21.7, -7.7 }) do
 		Kit.part(f, "ColumnBase", Vector3.new(1.4, 0.6, 1.4), Vector3.new(x, FH + 0.3, -6.45), C.MidWood, Enum.Material.Wood)
-		Kit.part(f, "ColumnShaft", Vector3.new(0.9, 8.6, 0.9), Vector3.new(x, FH + 4.9, -6.45), C.DarkWood, Enum.Material.Wood)
-		Kit.part(f, "ColumnRing", Vector3.new(1.1, 0.25, 1.1), Vector3.new(x, FH + 3.2, -6.45), C.Gold, Enum.Material.Metal)
-		Kit.part(f, "ColumnRing", Vector3.new(1.1, 0.25, 1.1), Vector3.new(x, FH + 7.2, -6.45), C.Gold, Enum.Material.Metal)
-		Kit.part(f, "ColumnCapital", Vector3.new(1.5, 0.7, 1.5), Vector3.new(x, FH + 9.55, -6.45), C.MidWood, Enum.Material.Wood)
+		Kit.part(f, "ColumnShaft", Vector3.new(0.9, AH - 1.3, 0.9), Vector3.new(x, FH + 0.6 + (AH - 1.3) / 2, -6.45), C.DarkWood, Enum.Material.Wood)
+		Kit.part(f, "ColumnRing", Vector3.new(1.1, 0.25, 1.1), Vector3.new(x, FH + 3.4, -6.45), C.Gold, Enum.Material.Metal)
+		Kit.part(f, "ColumnRing", Vector3.new(1.1, 0.25, 1.1), Vector3.new(x, FH + 8.2, -6.45), C.Gold, Enum.Material.Metal)
+		Kit.part(f, "ColumnCapital", Vector3.new(1.5, 0.7, 1.5), Vector3.new(x, FH + AH - 0.35, -6.45), C.MidWood, Enum.Material.Wood)
 	end
 
 	-- Poutre sculptée avec denticules et bandeau doré
-	Kit.part(f, "Header", Vector3.new(12.4, 1.3, 1.3), Vector3.new(CX, FH + 10.4, -6.4), C.DarkWood, Enum.Material.Wood)
-	Kit.part(f, "HeaderStrip", Vector3.new(11.4, 0.35, 0.15), Vector3.new(CX, FH + 10.6, -7.1), C.Gold, Enum.Material.Metal)
-	for i = 0, 21 do
-		Kit.part(f, "Dentil", Vector3.new(0.35, 0.35, 0.35), Vector3.new(CX - 5.25 + i * 0.5, FH + 9.5, -6.8), C.MidWood, Enum.Material.Wood)
+	Kit.part(f, "Header", Vector3.new(15.2, 1.3, 1.3), Vector3.new(OC, FH + AH + 0.5, -6.4), C.DarkWood, Enum.Material.Wood)
+	Kit.part(f, "HeaderStrip", Vector3.new(14.2, 0.35, 0.15), Vector3.new(OC, FH + AH + 0.7, -7.1), C.Gold, Enum.Material.Metal)
+	for i = 0, 28 do
+		Kit.part(f, "Dentil", Vector3.new(0.35, 0.35, 0.35), Vector3.new(OC - 7 + i * 0.5, FH + AH - 0.3, -6.8), C.MidWood, Enum.Material.Wood)
 	end
-	local sign = Kit.part(f, "ReceptionSign", Vector3.new(4.4, 0.6, 0.1), Vector3.new(CX, FH + 10.2, -7.1), Color3.fromRGB(26, 44, 34))
+	local sign = Kit.part(f, "ReceptionSign", Vector3.new(5.6, 0.8, 0.1), Vector3.new(OC, FH + AH + 0.3, -7.1), Color3.fromRGB(18, 30, 24))
 	Kit.label(sign, "SignGui", Enum.NormalId.Front, "RÉCEPTION", C.Gold, 60)
 
 	-- Lustres en verre dépoli
-	for _, x in ipairs({ -16.5, -10.5 }) do
-		Kit.cylinder(f, "PendantChain", 1.5, 0.1, Vector3.new(x, FH + AH - 0.75, -1.5), C.Brass, Enum.Material.Metal)
-		Kit.cylinder(f, "PendantCap", 0.35, 0.9, Vector3.new(x, FH + AH - 1.7, -1.5), C.Brass, Enum.Material.Metal)
-		local globe = Kit.ball(f, "PendantGlobe", 1.7, Vector3.new(x, FH + AH - 2.7, -1.5), C.Cream, Enum.Material.Neon)
-		Kit.light(globe, 22, 1.2, C.Warm)
+	for _, x in ipairs({ CX - 6, CX, CX + 6 }) do
+		Kit.cylinder(f, "PendantChain", 1.5, 0.1, Vector3.new(x, FH + AH - 0.75, 2), C.Brass, Enum.Material.Metal)
+		Kit.cylinder(f, "PendantCap", 0.35, 0.9, Vector3.new(x, FH + AH - 1.7, 2), C.Brass, Enum.Material.Metal)
+		local globe = Kit.ball(f, "PendantGlobe", 1.7, Vector3.new(x, FH + AH - 2.7, 2), C.Cream, Enum.Material.Neon)
+		Kit.light(globe, 20, 1, C.Warm)
 	end
 end
 
 local function buildRack(f)
-	-- Meuble du fond : casier à clés (18 colonnes x 10 rangées) au-dessus d'une armoire
-	Kit.part(f, "RackFrame", Vector3.new(11, 7.2, 0.5), Vector3.new(CX, FH + 5.8, 5.75), C.DarkWood, Enum.Material.Wood)
-	for _, dx in ipairs({ -5.6, 5.6 }) do
-		Kit.part(f, "RackPost", Vector3.new(0.6, 7.4, 0.8), Vector3.new(CX + dx, FH + 5.8, 5.6), C.MidWood, Enum.Material.Wood)
+	-- Meuble du fond : grand casier à clés (26 colonnes x 11 rangées) au-dessus d'une armoire
+	local z = SHIFT
+	Kit.part(f, "RackFrame", Vector3.new(17, 8.4, 0.5), Vector3.new(CX, FH + 6.5, 5.75 + z), C.DarkWood, Enum.Material.Wood)
+	for _, dx in ipairs({ -8.8, 8.8 }) do
+		Kit.part(f, "RackPost", Vector3.new(0.6, 8.6, 0.8), Vector3.new(CX + dx, FH + 6.5, 5.6 + z), C.MidWood, Enum.Material.Wood)
 	end
-	Kit.part(f, "RackTop", Vector3.new(12, 0.7, 1), Vector3.new(CX, FH + 9.65, 5.5), C.MidWood, Enum.Material.Wood)
-	Kit.part(f, "RackTopStrip", Vector3.new(11, 0.25, 0.1), Vector3.new(CX, FH + 9.35, 5), C.Gold, Enum.Material.Metal)
-	Kit.part(f, "Cabinet", Vector3.new(11.6, 2.3, 1.4), Vector3.new(CX, FH + 1.15, 5.3), C.DarkWood, Enum.Material.Wood)
-	for i = -1, 1 do
-		Kit.part(f, "CabinetPanel", Vector3.new(3.4, 1.6, 0.1), Vector3.new(CX + i * 3.7, FH + 1.2, 4.55), C.MidWood, Enum.Material.Wood)
-		Kit.part(f, "CabinetKnob", Vector3.new(0.3, 0.3, 0.2), Vector3.new(CX + i * 3.7, FH + 1.2, 4.45), C.Brass, Enum.Material.Metal)
+	Kit.part(f, "RackTop", Vector3.new(18, 0.7, 1), Vector3.new(CX, FH + 11.05, 5.5 + z), C.MidWood, Enum.Material.Wood)
+	Kit.part(f, "RackTopStrip", Vector3.new(17, 0.25, 0.1), Vector3.new(CX, FH + 10.75, 5 + z), C.Gold, Enum.Material.Metal)
+	Kit.part(f, "Cabinet", Vector3.new(17.6, 2.3, 1.4), Vector3.new(CX, FH + 1.15, 5.3 + z), C.DarkWood, Enum.Material.Wood)
+	for i = -2, 2 do
+		Kit.part(f, "CabinetPanel", Vector3.new(3, 1.6, 0.1), Vector3.new(CX + i * 3.4, FH + 1.2, 4.55 + z), C.MidWood, Enum.Material.Wood)
+		Kit.part(f, "CabinetKnob", Vector3.new(0.3, 0.3, 0.2), Vector3.new(CX + i * 3.4, FH + 1.2, 4.45 + z), C.Brass, Enum.Material.Metal)
 	end
 
-	local front = Kit.part(f, "RackFront", Vector3.new(10.2, 6.4, 0.1), Vector3.new(CX, FH + 5.8, 5.45), Color3.fromRGB(12, 9, 7))
+	local front = Kit.part(f, "RackFront", Vector3.new(16.2, 7.8, 0.1), Vector3.new(CX, FH + 6.5, 5.45 + z), Color3.fromRGB(10, 7, 5))
 	local gui = Instance.new("SurfaceGui")
 	gui.Name = "RackGui"
 	gui.Face = Enum.NormalId.Front
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-	gui.CanvasSize = Vector2.new(540, 330)
+	gui.CanvasSize = Vector2.new(800, 385)
 	gui.LightInfluence = 1
 	gui.Parent = front
 
@@ -756,12 +1177,12 @@ local function buildRack(f)
 	grid.Parent = gui
 
 	local rng = Random.new(1987)
-	for i = 1, 180 do
+	for i = 1, 286 do
 		local slot = Instance.new("Frame")
 		slot.Name = "Slot"
 		slot.LayoutOrder = i
 		slot.BorderSizePixel = 0
-		slot.BackgroundColor3 = Color3.fromRGB(30, 22, 17)
+		slot.BackgroundColor3 = Color3.fromRGB(24, 17, 13)
 		slot.Parent = gui
 		if rng:NextNumber() < 0.4 then
 			-- une clé en laiton accrochée dans la case
@@ -776,23 +1197,23 @@ local function addCounterFront(counter)
 	gui.Name = "CounterFront"
 	gui.Face = Enum.NormalId.Front
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-	gui.CanvasSize = Vector2.new(468, 204)
+	gui.CanvasSize = Vector2.new(540, 204)
 	gui.LightInfluence = 1
 	gui.Parent = counter
 
-	Kit.frame(gui, { Color = Color3.fromRGB(46, 28, 18), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1) })
+	Kit.frame(gui, { Color = Color3.fromRGB(34, 20, 13), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1) })
 	Kit.frame(gui, { Color = C.Gold, Position = UDim2.fromScale(0.5, 0.56), Size = UDim2.fromScale(0.96, 0.7) })
-	Kit.frame(gui, { Color = Color3.fromRGB(196, 104, 36), Position = UDim2.fromScale(0.5, 0.56), Size = UDim2.fromScale(0.94, 0.66) })
+	Kit.frame(gui, { Color = Color3.fromRGB(140, 76, 30), Position = UDim2.fromScale(0.5, 0.56), Size = UDim2.fromScale(0.94, 0.66) })
 
 	-- frise de petits carrés dorés en haut
-	for i = 1, 16 do
-		Kit.frame(gui, { Color = C.Gold, Position = UDim2.new(i / 17, 0, 0.1, 0), Size = UDim2.fromOffset(9, 9), Rotation = 45 })
+	for i = 1, 18 do
+		Kit.frame(gui, { Color = C.Gold, Position = UDim2.new(i / 19, 0, 0.1, 0), Size = UDim2.fromOffset(9, 9), Rotation = 45 })
 	end
 	-- motifs sculptés
-	for i = 1, 7 do
-		local x = 0.05 + 0.9 * (i - 0.5) / 7
+	for i = 1, 8 do
+		local x = 0.05 + 0.9 * (i - 0.5) / 8
 		Kit.frame(gui, { Color = C.Gold, Position = UDim2.fromScale(x, 0.56), Size = UDim2.fromOffset(34, 34), Rotation = 45 })
-		Kit.frame(gui, { Color = Color3.fromRGB(150, 70, 25), Position = UDim2.fromScale(x, 0.56), Size = UDim2.fromOffset(20, 20), Rotation = 45 })
+		Kit.frame(gui, { Color = Color3.fromRGB(104, 50, 18), Position = UDim2.fromScale(x, 0.56), Size = UDim2.fromOffset(20, 20), Rotation = 45 })
 		Kit.frame(gui, { Color = C.Gold, Position = UDim2.fromScale(x, 0.56), Size = UDim2.fromOffset(9, 9), Round = true })
 		Kit.frame(gui, { Color = C.Gold, Position = UDim2.fromScale(x, 0.3), Size = UDim2.fromOffset(6, 6), Round = true })
 		Kit.frame(gui, { Color = C.Gold, Position = UDim2.fromScale(x, 0.82), Size = UDim2.fromOffset(6, 6), Round = true })
@@ -800,10 +1221,10 @@ local function addCounterFront(counter)
 end
 
 local function buildCounter(f)
-	-- Comptoir : corps + dessus qui déborde. Une ouverture de 3 studs à l'est laisse passer les joueurs.
-	local counter = Kit.part(f, "Counter", Vector3.new(7.8, 3.4, 1.8), Vector3.new(-15.1, FH + 1.7, -5.2), C.DarkWood, Enum.Material.Wood)
-	Kit.part(f, "CounterTop", Vector3.new(8.8, 0.4, 2.6), Vector3.new(-15.1, FH + 3.6, -5.2), C.LightWood, Enum.Material.Wood)
-	Kit.part(f, "CounterTopEdge", Vector3.new(8.8, 0.15, 0.15), Vector3.new(-15.1, FH + 3.38, -6.45), C.Gold, Enum.Material.Metal)
+	-- Comptoir : corps + dessus qui déborde. Une ouverture à l'est laisse passer les joueurs.
+	local counter = Kit.part(f, "Counter", Vector3.new(9, 3.4, 1.8), Vector3.new(-15.9, FH + 1.7, -5.2), C.DarkWood, Enum.Material.Wood)
+	Kit.part(f, "CounterTop", Vector3.new(10, 0.4, 2.6), Vector3.new(-15.9, FH + 3.6, -5.2), C.LightWood, Enum.Material.Wood)
+	Kit.part(f, "CounterTopEdge", Vector3.new(10, 0.15, 0.15), Vector3.new(-15.9, FH + 3.38, -6.45), C.Gold, Enum.Material.Metal)
 	addCounterFront(counter)
 
 	local prompt = Instance.new("ProximityPrompt")
@@ -818,8 +1239,8 @@ local function buildCounter(f)
 	prompt.Parent = counter
 
 	-- Cadre avec les règles de la nuit (à gauche)
-	Kit.part(f, "NoticeFrame", Vector3.new(2, 2.6, 0.2), Vector3.new(-18.1, TOP + 1.3, -5.2), C.DarkWood, Enum.Material.Wood)
-	local paper = Kit.part(f, "NoticePaper", Vector3.new(1.7, 2.2, 0.1), Vector3.new(-18.1, TOP + 1.3, -5.34), Color3.fromRGB(240, 234, 214))
+	Kit.part(f, "NoticeFrame", Vector3.new(2, 2.6, 0.2), Vector3.new(-19.5, TOP + 1.3, -5.2), C.DarkWood, Enum.Material.Wood)
+	local paper = Kit.part(f, "NoticePaper", Vector3.new(1.7, 2.2, 0.1), Vector3.new(-19.5, TOP + 1.3, -5.34), Color3.fromRGB(206, 196, 168))
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Front
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
@@ -837,16 +1258,16 @@ local function buildCounter(f)
 	text.Parent = gui
 
 	-- Petite sonnette
-	Kit.cylinder(f, "BellBase", 0.15, 1.1, Vector3.new(-16.5, TOP + 0.08, -5), C.Brass, Enum.Material.Metal)
-	Kit.ball(f, "Bell", 0.9, Vector3.new(-16.5, TOP + 0.35, -5), C.Brass, Enum.Material.Metal)
+	Kit.cylinder(f, "BellBase", 0.15, 1.1, Vector3.new(-17.8, TOP + 0.08, -5), C.Brass, Enum.Material.Metal)
+	Kit.ball(f, "Bell", 0.9, Vector3.new(-17.8, TOP + 0.35, -5), C.Brass, Enum.Material.Metal)
 
 	-- Lampe de banquier en laiton, deux abat-jour verts
-	local lx, lz = -15, -5
+	local lx, lz = -15.6, -5
 	Kit.cylinder(f, "LampBase", 0.2, 1.4, Vector3.new(lx, TOP + 0.1, lz), C.Brass, Enum.Material.Metal)
 	Kit.cylinder(f, "LampPole", 2.2, 0.16, Vector3.new(lx, TOP + 1.2, lz), C.Brass, Enum.Material.Metal)
 	Kit.part(f, "LampBar", Vector3.new(3, 0.12, 0.12), Vector3.new(lx, TOP + 2.3, lz), C.Brass, Enum.Material.Metal)
 	for _, dx in ipairs({ -1.35, 1.35 }) do
-		Kit.cylinder(f, "LampShade", 0.8, 1.3, Vector3.new(lx + dx, TOP + 2.0, lz), Color3.fromRGB(32, 74, 52), Enum.Material.Glass)
+		Kit.cylinder(f, "LampShade", 0.8, 1.3, Vector3.new(lx + dx, TOP + 2.0, lz), Color3.fromRGB(24, 56, 40), Enum.Material.Glass)
 		local bulb = Kit.ball(f, "LampBulb", 0.5, Vector3.new(lx + dx, TOP + 1.75, lz), C.Cream, Enum.Material.Neon)
 		if dx > 0 then
 			Kit.light(bulb, 10, 0.8, C.Warm)
@@ -854,9 +1275,9 @@ local function buildCounter(f)
 	end
 
 	-- Terminal du registre (écran visible côté employé)
-	local tx, tz = -12.5, -4.6
-	Kit.part(f, "TerminalBody", Vector3.new(2.8, 2.3, 1.6), Vector3.new(tx, TOP + 1.15, tz), Color3.fromRGB(200, 190, 165), Enum.Material.SmoothPlastic)
-	Kit.part(f, "TerminalBack", Vector3.new(1.6, 1.4, 0.6), Vector3.new(tx, TOP + 1.1, tz - 1.1), Color3.fromRGB(184, 174, 150), Enum.Material.SmoothPlastic)
+	local tx, tz = -12.8, -4.6
+	Kit.part(f, "TerminalBody", Vector3.new(2.8, 2.3, 1.6), Vector3.new(tx, TOP + 1.15, tz), Color3.fromRGB(160, 150, 128), Enum.Material.SmoothPlastic)
+	Kit.part(f, "TerminalBack", Vector3.new(1.6, 1.4, 0.6), Vector3.new(tx, TOP + 1.1, tz - 1.1), Color3.fromRGB(146, 137, 117), Enum.Material.SmoothPlastic)
 	local screen = Kit.part(f, "RegistryScreen", Vector3.new(2.2, 1.7, 0.12), Vector3.new(tx, TOP + 1.3, tz + 0.86), Color3.fromRGB(12, 14, 12))
 	local sgui = Instance.new("SurfaceGui")
 	sgui.Name = "RegistryGui"
@@ -889,6 +1310,116 @@ function Reception.build(hotel)
 end
 
 return Reception
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">BuildAmbience</string><ProtectedString name="Source"><![CDATA[-- BuildAmbience (ModuleScript dans ServerScriptService > Build)
+-- Petits détails vivants : poussière qui flotte dans le hall, pendule de l'horloge,
+-- enseigne et lustre qui grésillent, lampadaire défaillant.
+
+local TweenService = game:GetService("TweenService")
+
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Config"))
+local FH = Config.Layout.FloorHeight
+
+local Ambience = {}
+
+-- Fait vaciller une lumière de temps en temps
+local function flicker(light, minWait, maxWait, extra)
+	local base = light.Brightness
+	local rng = Random.new()
+	task.spawn(function()
+		while light.Parent do
+			task.wait(rng:NextNumber(minWait, maxWait))
+			for _ = 1, rng:NextInteger(2, 5) do
+				light.Brightness = base * rng:NextNumber(0.05, 0.5)
+				if extra then
+					extra(false)
+				end
+				task.wait(rng:NextNumber(0.04, 0.12))
+				light.Brightness = base
+				if extra then
+					extra(true)
+				end
+				task.wait(rng:NextNumber(0.04, 0.2))
+			end
+		end
+	end)
+end
+
+function Ambience.start(hotel)
+	-- Pendule de l'horloge
+	local pendulum = hotel:FindFirstChild("ClockPendulum", true)
+	if pendulum then
+		local base = pendulum.CFrame
+		pendulum.CFrame = base * CFrame.new(0, 0, -0.35)
+		local info = TweenInfo.new(1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+		TweenService:Create(pendulum, info, { CFrame = base * CFrame.new(0, 0, 0.35) }):Play()
+	end
+
+	-- Poussière dans l'air du hall
+	local dust = Instance.new("Part")
+	dust.Name = "Dust"
+	dust.Anchored = true
+	dust.CanCollide = false
+	dust.CanQuery = false
+	dust.CanTouch = false
+	dust.Transparency = 1
+	dust.Size = Vector3.new(40, 9, 32)
+	dust.Position = Vector3.new(-6, FH + 6, -20)
+	dust.Parent = hotel
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Rate = 7
+	emitter.Lifetime = NumberRange.new(9, 14)
+	emitter.Speed = NumberRange.new(0.05, 0.3)
+	emitter.Acceleration = Vector3.new(0.03, 0.02, 0.02)
+	emitter.Size = NumberSequence.new(0.07)
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.2, 0.65),
+		NumberSequenceKeypoint.new(0.8, 0.65),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Color = ColorSequence.new(Color3.fromRGB(255, 220, 160))
+	emitter.LightEmission = 0.4
+	emitter.Shape = Enum.ParticleEmitterShape.Box
+	emitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	emitter.Parent = dust
+
+	-- Enseigne de la façade : grésille
+	local sign = hotel:FindFirstChild("Sign", true)
+	if sign then
+		local light = sign:FindFirstChildOfClass("PointLight")
+		local gui = sign:FindFirstChild("SignGui")
+		local label = gui and gui:FindFirstChild("Text")
+		if light then
+			flicker(light, 3, 8, function(on)
+				if label then
+					label.TextTransparency = on and 0 or 0.7
+				end
+			end)
+		end
+	end
+
+	-- Un lustre du hall qui faiblit
+	local lobby = hotel:FindFirstChild("Lobby")
+	local globe = lobby and lobby:FindFirstChild("PendantGlobe")
+	if globe then
+		local light = globe:FindFirstChildOfClass("PointLight")
+		if light then
+			flicker(light, 6, 14)
+		end
+	end
+
+	-- Un lampadaire de la rue qui défaille
+	local decor = hotel:FindFirstChild("Exterior") and hotel.Exterior:FindFirstChild("Decor")
+	local lamp = decor and decor:FindFirstChild("LampHead")
+	if lamp then
+		local light = lamp:FindFirstChildOfClass("PointLight")
+		if light then
+			flicker(light, 2, 6)
+		end
+	end
+end
+
+return Ambience
 ]]></ProtectedString></Properties></Item></Item><Item class="Script" referent="RBX8"><Properties><string name="Name">HotelBuilder</string><ProtectedString name="Source"><![CDATA[-- HotelBuilder (Script dans ServerScriptService)
 -- Construit l'hôtel au lancement en appelant les modules du dossier Build :
 -- extérieur (rue, escalier, façade), hall d'entrée, réception.
@@ -901,6 +1432,7 @@ local Build = ServerScriptService:WaitForChild("Build")
 local Exterior = require(Build:WaitForChild("BuildExterior"))
 local Lobby = require(Build:WaitForChild("BuildLobby"))
 local Reception = require(Build:WaitForChild("BuildReception"))
+local Ambience = require(Build:WaitForChild("BuildAmbience"))
 
 local old = Workspace:FindFirstChild("Hotel")
 if old then
@@ -910,21 +1442,44 @@ end
 local hotel = Instance.new("Folder")
 hotel.Name = "Hotel"
 
--- Ambiance sombre
+-- Ambiance sombre et vieillie (années 80, image de vieille cassette)
 Lighting.ClockTime = 0
-Lighting.Brightness = 0.4
-Lighting.Ambient = Color3.fromRGB(45, 40, 55)
-Lighting.OutdoorAmbient = Color3.fromRGB(30, 30, 45)
-Lighting.FogColor = Color3.fromRGB(10, 10, 16)
-Lighting.FogStart = 60
-Lighting.FogEnd = 220
+Lighting.Brightness = 0.25
+Lighting.ExposureCompensation = -0.25
+Lighting.Ambient = Color3.fromRGB(28, 24, 30)
+Lighting.OutdoorAmbient = Color3.fromRGB(20, 20, 32)
+Lighting.FogColor = Color3.fromRGB(8, 7, 10)
+Lighting.FogStart = 50
+Lighting.FogEnd = 190
+
+for _, child in ipairs(Lighting:GetChildren()) do
+	if child:IsA("PostEffect") then
+		child:Destroy()
+	end
+end
+
+local grade = Instance.new("ColorCorrectionEffect")
+grade.Name = "OldFilm"
+grade.Saturation = -0.3
+grade.Contrast = 0.12
+grade.Brightness = -0.04
+grade.TintColor = Color3.fromRGB(255, 236, 210)
+grade.Parent = Lighting
+
+local bloom = Instance.new("BloomEffect")
+bloom.Name = "Glow"
+bloom.Intensity = 0.3
+bloom.Size = 22
+bloom.Threshold = 1.1
+bloom.Parent = Lighting
 
 Exterior.build(hotel)
 Lobby.build(hotel)
 Reception.build(hotel)
 
 hotel.Parent = Workspace
-print("[Terminus] Hôtel construit : extérieur, hall, réception.")
+Ambience.start(hotel)
+print("[Terminus] Hôtel construit : extérieur, hall, réception, ambiance.")
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">RoomService</string><ProtectedString name="Source"><![CDATA[-- RoomService (ModuleScript dans ServerScriptService)
 -- Attribue les chambres automatiquement et les libère. Le serveur décide de tout.
 
@@ -979,7 +1534,8 @@ end
 return RoomService
 ]]></ProtectedString></Properties></Item><Item class="Script" referent="RBX10"><Properties><string name="Name">GuestService</string><ProtectedString name="Source"><![CDATA[-- GuestService (Script dans ServerScriptService)
 -- Fait arriver les clients à la réception, gère la touche E sur le comptoir,
--- attribue la chambre (via RoomService) et envoie le client dans sa chambre.
+-- attribue la chambre (via RoomService) et envoie le client vers l'arche des chambres.
+-- Les clients parlent (bulles), font des gestes (GuestAnimator) et s'impatientent.
 -- Étape 1 : tous les clients sont humains, un seul à la fois au comptoir.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -991,6 +1547,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local RoomData = require(ReplicatedStorage:WaitForChild("RoomData"))
 local GuestData = require(ReplicatedStorage:WaitForChild("GuestData"))
 local RoomService = require(ServerScriptService:WaitForChild("RoomService"))
+local GuestRig = require(ServerScriptService:WaitForChild("GuestRig"))
 
 local notice = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ReceptionNotice")
 
@@ -1005,6 +1562,22 @@ local rng = Random.new()
 
 local currentGuest = nil -- { Data, Model, State, Room }  State : Arriving / Waiting / Assigned / Left
 local lastGuestId = nil
+
+-- Répliques (France, 1987)
+local GREETINGS = {
+	"Bonsoir. Une chambre, s'il vous plaît.",
+	"Bonsoir... il me faudrait une chambre pour la nuit.",
+	"Excusez-moi, vous avez de la place ?",
+	"Pardon... il est tard. Une chambre ?",
+}
+local WAITING_1 = { "Il y a quelqu'un ?", "Je suis fatigué, moi...", "Ohé ? Réception ?" }
+local WAITING_2 = { "Allô ? Je n'ai pas toute la nuit !", "C'est un hôtel, ici, oui ou non ?" }
+local THANKS = { "Merci. Bonne nuit.", "Parfait, merci beaucoup.", "Enfin. Merci." }
+local ANGRY = { "C'est scandaleux ! Je vais ailleurs.", "Quel service... Adieu !" }
+
+local function pick(list)
+	return list[rng:NextInteger(1, #list)]
+end
 
 ----------------------------------------------------------------------
 -- Affichage : écran du registre et bouton de la réception
@@ -1034,83 +1607,16 @@ RoomService.Changed:Connect(function()
 end)
 
 ----------------------------------------------------------------------
--- Création et déplacement des clients
+-- Déplacement des clients
 ----------------------------------------------------------------------
 
-local function newPart(model, name, size, offset, color)
-	local p = Instance.new("Part")
-	p.Name = name
-	p.Size = size
-	p.Color = color
-	p.Material = Enum.Material.SmoothPlastic
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.BottomSurface = Enum.SurfaceType.Smooth
-	p.CanCollide = false
-	p.Massless = true
-	p.CFrame = CFrame.new(offset)
-	p.Parent = model
-	return p
-end
-
-local function weld(a, b)
-	local w = Instance.new("WeldConstraint")
-	w.Part0 = a
-	w.Part1 = b
-	w.Parent = a
-end
-
--- Petit personnage en blocs, avec un Humanoid pour pouvoir marcher
-local function buildGuestModel(data)
-	local model = Instance.new("Model")
-	model.Name = "Guest_" .. data.Name
-
-	local root = newPart(model, "HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.new(0, 0, 0), data.Shirt)
-	root.CanCollide = true
-	root.Massless = false
-	model.PrimaryPart = root
-
-	local head = newPart(model, "Head", Vector3.new(1.2, 1.2, 1.2), Vector3.new(0, 1.6, 0), data.Skin)
-	local leftArm = newPart(model, "LeftArm", Vector3.new(1, 2, 1), Vector3.new(-1.5, 0, 0), data.Shirt)
-	local rightArm = newPart(model, "RightArm", Vector3.new(1, 2, 1), Vector3.new(1.5, 0, 0), data.Shirt)
-	local leftLeg = newPart(model, "LeftLeg", Vector3.new(1, 2, 1), Vector3.new(-0.5, -2, 0), data.Pants)
-	local rightLeg = newPart(model, "RightLeg", Vector3.new(1, 2, 1), Vector3.new(0.5, -2, 0), data.Pants)
-
-	for _, part in ipairs({ head, leftArm, rightArm, leftLeg, rightLeg }) do
-		weld(root, part)
-	end
-
-	local humanoid = Instance.new("Humanoid")
-	humanoid.RigType = Enum.HumanoidRigType.R15
-	humanoid.HipHeight = 2
-	humanoid.WalkSpeed = G.WalkSpeed
-	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	humanoid.Parent = model
-
-	-- Nom au-dessus de la tête
-	local tag = Instance.new("BillboardGui")
-	tag.Name = "NameTag"
-	tag.Size = UDim2.fromOffset(160, 28)
-	tag.StudsOffset = Vector3.new(0, 1.8, 0)
-	tag.MaxDistance = 45
-	tag.Adornee = head
-	tag.Parent = head
-
-	local text = Instance.new("TextLabel")
-	text.Size = UDim2.fromScale(1, 1)
-	text.BackgroundTransparency = 1
-	text.Font = Enum.Font.Code
-	text.TextSize = 18
-	text.TextColor3 = Color3.fromRGB(235, 235, 235)
-	text.TextStrokeTransparency = 0.3
-	text.Text = data.Name
-	text.Parent = tag
-
+local function spawnGuest(data)
+	local model = GuestRig.build(data)
 	model:PivotTo(CFrame.new(L.Entrance))
 	model.Parent = Workspace
 	pcall(function()
-		root:SetNetworkOwner(nil)
+		model.PrimaryPart:SetNetworkOwner(nil)
 	end)
-
 	return model
 end
 
@@ -1146,13 +1652,30 @@ local function walkPath(model, points)
 	return true
 end
 
+-- Tourne le client vers un point (sans bouger)
+local function faceToward(model, target)
+	local root = model.PrimaryPart
+	if not root then
+		return
+	end
+	local p = root.Position
+	local look = Vector3.new(target.X - p.X, 0, target.Z - p.Z)
+	if look.Magnitude > 0.1 then
+		model:PivotTo(CFrame.lookAt(p, p + look))
+	end
+end
+
 local function fadeAndDestroy(model)
-	local tag = model:FindFirstChild("NameTag", true)
-	if tag then
-		tag:Destroy()
+	for _, name in ipairs({ "NameTag", "Speech" }) do
+		local gui = model:FindFirstChild(name, true)
+		if gui then
+			gui:Destroy()
+		end
 	end
 	for _, d in ipairs(model:GetDescendants()) do
 		if d:IsA("BasePart") then
+			TweenService:Create(d, TweenInfo.new(0.8), { Transparency = 1 }):Play()
+		elseif d:IsA("Decal") then
 			TweenService:Create(d, TweenInfo.new(0.8), { Transparency = 1 }):Play()
 		end
 	end
@@ -1198,35 +1721,70 @@ prompt.Triggered:Connect(function(player)
 end)
 
 ----------------------------------------------------------------------
--- Vie d'un client : arrive, attend, reçoit une chambre (ou repart)
+-- Vie d'un client : arrive, salue, attend (s'impatiente), reçoit une chambre (ou repart fâché)
 ----------------------------------------------------------------------
 
 local function runGuest()
 	local data = pickGuest()
-	local model = buildGuestModel(data)
+	local model = spawnGuest(data)
 	local guest = { Data = data, Model = model, State = "Arriving" }
 	currentGuest = guest
 
 	walkPath(model, { L.Door, L.WaitSpot })
+	faceToward(model, Vector3.new(L.WaitSpot.X, L.WaitSpot.Y, -5))
 	guest.State = "Waiting"
 
 	local full = RoomService.FreeCount() == 0
 	notice:FireAllClients("Nouveau client : " .. data.Name .. (full and " (hôtel complet)" or ""))
 	refreshPrompt()
 
+	-- Il salue
+	model:SetAttribute("Action", "Wave")
+	GuestRig.say(model, full and "Complet ? Quelle nuit..." or pick(GREETINGS), 4)
+	task.delay(2.2, function()
+		if model.Parent and model:GetAttribute("Action") == "Wave" then
+			model:SetAttribute("Action", "")
+		end
+	end)
+
 	local waited = 0
+	local said1, said2 = false, false
 	while guest.State == "Waiting" and waited < G.Patience do
 		task.wait(0.25)
 		waited += 0.25
+		local ratio = waited / G.Patience
+		model:SetAttribute("Impatience", ratio)
+		if ratio > 0.5 and not said1 then
+			said1 = true
+			GuestRig.say(model, pick(WAITING_1), 3.5)
+		elseif ratio > 0.8 and not said2 then
+			said2 = true
+			GuestRig.say(model, pick(WAITING_2), 3.5)
+		end
 	end
 
 	if guest.State == "Waiting" then
 		guest.State = "Left"
 		refreshPrompt()
 		notice:FireAllClients(data.Name .. " se lasse d'attendre et repart.")
+		model:SetAttribute("Action", "Angry")
+		GuestRig.say(model, pick(ANGRY), 3)
+		task.wait(1.9)
+		model:SetAttribute("Action", "")
+		model:SetAttribute("Impatience", 0)
 		walkPath(model, { L.Door, L.Entrance })
 	else
-		-- Il se dirige vers l'arche du couloir des chambres
+		-- Il remercie, tend la main, reçoit sa clé puis part vers l'arche du couloir
+		model:SetAttribute("Impatience", 0)
+		model:SetAttribute("Action", "Nod")
+		GuestRig.say(model, pick(THANKS), 3)
+		task.wait(1.1)
+		model:SetAttribute("Action", "Receive")
+		task.wait(0.5)
+		GuestRig.showKey(model)
+		task.wait(1.1)
+		model:SetAttribute("Action", "")
+		task.wait(0.3)
 		walkTo(model, L.ArchPoint)
 	end
 
@@ -1250,7 +1808,183 @@ while true do
 	end
 	task.wait(rng:NextNumber(G.DelayBetween[1], G.DelayBetween[2]))
 end
-]]></ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX14"><Properties><string name="Name">StarterPlayer</string><token name="CameraMode">1</token></Properties><Item class="StarterPlayerScripts" referent="RBX13"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX12"><Properties><string name="Name">ReceptionNotice</string><ProtectedString name="Source"><![CDATA[-- ReceptionNotice (LocalScript dans StarterPlayer > StarterPlayerScripts)
+]]></ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX14"><Properties><string name="Name">StarterPlayer</string><token name="CameraMode">1</token></Properties><Item class="StarterPlayerScripts" referent="RBX13"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX32"><Properties><string name="Name">GuestAnimator</string><ProtectedString name="Source"><![CDATA[-- GuestAnimator (LocalScript dans StarterPlayer > StarterPlayerScripts)
+-- Anime tous les clients (tag "Guest") côté joueur : marche avec balancement des bras et des
+-- jambes, respiration, poids qui bascule, regard qui suit le joueur, pied qui tape quand ils
+-- s'impatientent, et les gestes envoyés par le serveur (attribut Action).
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+
+local localPlayer = Players.LocalPlayer
+local rigs = {}
+
+local function smooth(a, b, k, dt)
+	return a + (b - a) * (1 - math.exp(-k * dt))
+end
+
+local function setup(model)
+	if rigs[model] ~= nil then
+		return
+	end
+	rigs[model] = false -- en préparation
+	task.spawn(function()
+		local root = model:WaitForChild("HumanoidRootPart", 10)
+		local torso = model:WaitForChild("Torso", 10)
+		if not root or not torso then
+			rigs[model] = nil
+			return
+		end
+		local j = {
+			Root = root:WaitForChild("RootJoint", 10),
+			Neck = torso:WaitForChild("Neck", 10),
+			RS = torso:WaitForChild("Right Shoulder", 10),
+			LS = torso:WaitForChild("Left Shoulder", 10),
+			RH = torso:WaitForChild("Right Hip", 10),
+			LH = torso:WaitForChild("Left Hip", 10),
+		}
+		if not (j.Root and j.Neck and j.RS and j.LS and j.RH and j.LH) then
+			rigs[model] = nil
+			return
+		end
+		rigs[model] = {
+			root = root,
+			j = j,
+			lastPos = root.Position,
+			speed = 0,
+			phase = math.random() * 6,
+			seed = math.random() * 100,
+			lookYaw = 0,
+			lookPitch = 0,
+			carry = 0,
+			action = "",
+			actionT = 0,
+			w = { Wave = 0, Nod = 0, Receive = 0, Angry = 0 },
+		}
+	end)
+end
+
+local function animate(model, r, dt, now)
+	local root = r.root
+	local pos = root.Position
+	local dx, dz = pos.X - r.lastPos.X, pos.Z - r.lastPos.Z
+	r.lastPos = pos
+	local measured = math.sqrt(dx * dx + dz * dz) / math.max(dt, 1 / 240)
+	if measured > 40 then
+		measured = 0 -- téléportation
+	end
+	local vel = root.AssemblyLinearVelocity
+	measured = math.max(measured, math.sqrt(vel.X * vel.X + vel.Z * vel.Z))
+	r.speed = smooth(r.speed, measured, 8, dt)
+
+	local walk = math.clamp((r.speed - 0.6) / 5, 0, 1)
+	local idle = 1 - walk
+	r.phase += dt * (2 + r.speed * 0.85)
+	local s = math.sin(r.phase)
+	local t = now + r.seed
+
+	-- Gestes demandés par le serveur
+	local action = model:GetAttribute("Action") or ""
+	if action ~= r.action then
+		r.action = action
+		r.actionT = now
+	end
+	local at = now - r.actionT
+	for name, w in pairs(r.w) do
+		r.w[name] = smooth(w, (action == name) and 1 or 0, 8, dt)
+	end
+	r.carry = smooth(r.carry, model:GetAttribute("Carry") and 1 or 0, 6, dt)
+	local impatience = model:GetAttribute("Impatience") or 0
+	local tapAmount = math.clamp((impatience - 0.35) / 0.3, 0, 1) * idle
+
+	local breathe = math.sin(t * 1.7)
+
+	-- Jambes
+	local hip = 0.78 * walk * s
+	local rightHip = hip + tapAmount * math.max(0, math.sin(t * 9)) * 0.35
+	local leftHip = hip
+
+	-- Bras (opposés aux jambes, bras droit presque fixe s'il porte un bagage)
+	local swing = -0.7 * walk * s
+	local rightSwing = swing * (1 - 0.85 * r.carry) + 0.06 * r.carry
+	local out = 0.07 + 0.03 * breathe * idle + tapAmount * 0.25
+	local rs = CFrame.Angles(-out, 0, rightSwing)
+	local ls = CFrame.Angles(-out, 0, swing)
+
+	-- Tronc
+	local lean = 0.07 * walk + 0.02 * breathe * idle
+	local roll = 0.025 * math.sin(t * 0.5) * idle
+	local twist = 0.13 * s * walk
+	local bob = 0.045 * math.sin(r.phase * 2 - 0.5) * walk + 0.012 * breathe * idle
+
+	-- Regard : suit le joueur s'il est proche et devant, sinon regarde autour
+	local lookYaw, lookPitch, lookWeight = 0, 0, 0
+	local character = localPlayer.Character
+	local playerHead = character and character:FindFirstChild("Head")
+	if playerHead then
+		local lp = root.CFrame:PointToObjectSpace(playerHead.Position)
+		local horiz = math.sqrt(lp.X * lp.X + lp.Z * lp.Z)
+		local raw = math.atan2(-lp.X, -lp.Z)
+		if horiz < 40 and horiz > 0.5 and math.abs(raw) < 1.9 then
+			lookYaw = math.clamp(raw, -1.1, 1.1)
+			lookPitch = math.clamp(-math.atan2(lp.Y - 1.5, horiz), -0.4, 0.4)
+			lookWeight = 1
+		end
+	end
+	local glance = 0.45 * math.sin(t * 0.37) * math.sin(t * 0.91)
+	local yawTarget = (lookYaw * lookWeight + glance * (1 - lookWeight)) * (1 - 0.7 * walk)
+	local pitchTarget = lookPitch * lookWeight * (1 - walk)
+	r.lookYaw = smooth(r.lookYaw, yawTarget, 5, dt)
+	r.lookPitch = smooth(r.lookPitch, pitchTarget, 5, dt)
+	local neckYaw = r.lookYaw - twist * 0.6
+	local neckPitch = r.lookPitch
+
+	-- Gestes
+	local w = r.w
+	if w.Wave > 0.001 then
+		rs = rs:Lerp(CFrame.Angles(-(2.3 + 0.35 * math.sin(now * 11)), 0, 0), w.Wave)
+	end
+	if w.Receive > 0.001 then
+		ls = ls:Lerp(CFrame.Angles(0, 0, -1.45), w.Receive)
+		lean += 0.08 * w.Receive
+	end
+	if w.Nod > 0.001 then
+		neckPitch += w.Nod * 0.32 * math.abs(math.sin(at * 6))
+	end
+	if w.Angry > 0.001 then
+		local raise = 0.9 + 0.15 * math.sin(now * 14)
+		rs = rs:Lerp(CFrame.Angles(-raise, 0, 0.2), w.Angry)
+		ls = ls:Lerp(CFrame.Angles(-raise, 0, -0.2), w.Angry)
+		neckYaw += w.Angry * 0.35 * math.sin(now * 10)
+		lean += 0.06 * w.Angry
+	end
+
+	local j = r.j
+	j.Root.Transform = CFrame.new(0, 0, bob) * CFrame.Angles(lean, roll, twist)
+	j.Neck.Transform = CFrame.Angles(neckPitch, 0, neckYaw)
+	j.RS.Transform = rs
+	j.LS.Transform = ls
+	j.RH.Transform = CFrame.Angles(0, 0, rightHip)
+	j.LH.Transform = CFrame.Angles(0, 0, leftHip)
+end
+
+for _, model in ipairs(CollectionService:GetTagged("Guest")) do
+	setup(model)
+end
+CollectionService:GetInstanceAddedSignal("Guest"):Connect(setup)
+
+RunService.RenderStepped:Connect(function(dt)
+	local now = os.clock()
+	for model, r in pairs(rigs) do
+		if not model.Parent then
+			rigs[model] = nil
+		elseif r then
+			animate(model, r, dt, now)
+		end
+	end
+end)
+]]></ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX12"><Properties><string name="Name">ReceptionNotice</string><ProtectedString name="Source"><![CDATA[-- ReceptionNotice (LocalScript dans StarterPlayer > StarterPlayerScripts)
 -- Affiche les messages de la réception (nouveau client, chambre attribuée)
 -- et le bandeau VHS « PLAY » avec la date.
 
