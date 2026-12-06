@@ -1,4 +1,4 @@
-<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><Meta name="ExplicitAutoJoints">true</Meta><Item class="Workspace" referent="RBX0"><Properties><string name="Name">Workspace</string></Properties></Item><Item class="Lighting" referent="RBX1"><Properties><string name="Name">Lighting</string></Properties></Item><Item class="ReplicatedStorage" referent="RBX7"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[-- Config (ModuleScript dans ReplicatedStorage)
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><Meta name="ExplicitAutoJoints">true</Meta><Item class="Workspace" referent="RBX0"><Properties><string name="Name">Workspace</string></Properties></Item><Item class="Lighting" referent="RBX1"><Properties><string name="Name">Lighting</string></Properties></Item><Item class="ReplicatedStorage" referent="RBX7"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Config</string><ProtectedString name="Source">-- Config (ModuleScript dans ReplicatedStorage)
 -- Tous les réglages du jeu au même endroit. Modifie ici, pas dans les autres scripts.
 
 local Config = {}
@@ -28,7 +28,7 @@ Config.Layout = {
 }
 
 return Config
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX5"><Properties><string name="Name">RoomData</string><ProtectedString name="Source"><![CDATA[-- RoomData (ModuleScript dans ReplicatedStorage)
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX5"><Properties><string name="Name">RoomData</string><ProtectedString name="Source">-- RoomData (ModuleScript dans ReplicatedStorage)
 -- Les 10 chambres : 001 à 005 au nord, 006 à 010 au sud.
 
 local RoomData = {}
@@ -38,7 +38,7 @@ local columns = { -48, -24, 0, 24, 48 }
 RoomData.Rooms = {}
 
 for i = 1, 10 do
-	local north = i <= 5
+	local north = i &lt;= 5
 	local col = north and i or (i - 5)
 	RoomData.Rooms[i] = {
 		Id = i,
@@ -59,81 +59,60 @@ function RoomData.FrontPoint(room)
 end
 
 return RoomData
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">GuestData</string><ProtectedString name="Source"><![CDATA[-- GuestData (ModuleScript dans ReplicatedStorage)
--- Les clients humains. Chaque client a son look d'époque (1987) : coiffure, chapeau,
--- manteau, cravate, lunettes, moustache, bagage. On en ajoutera jusqu'à 20+.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">GuestData</string><ProtectedString name="Source"><![CDATA[-- GuestData (ModuleScript dans ReplicatedStorage)
+-- Les 20 clients années 80. Chaque client a une tenue complète (Outfit) construite par
+-- GuestOutfits (dans ServerScriptService). Les 10 premiers copient l'image de référence ;
+-- les 10 suivants sont inventés dans le même style R6.
 --
--- Style possible :
---   Hair (Color3), HairStyle : "short" | "slick" | "curly" | "bun" | "long" | "bald"
---   Hat : "fedora" | "cap" | "beret" | nil, HatColor
---   Coat : "trench" | "blazer" | "dress" | nil, CoatColor
---   Tie (Color3), Glasses, Mustache (true/false)
---   Bag : "suitcase" | "briefcase" | "handbag" | nil, BagColor
---   Shoes (Color3), Scale (taille, 1 = normale)
+--   Outfit : nom de la tenue (preppy, rockeur, miami, hiphop, newwave, sportif, gentleman,
+--            surfeur, punk, casual, breakdancer, yuppie, aerobic, gilet, cowboy, geek,
+--            popstar, biker, roller, romantique)
+--   Skin   : couleur de peau
+--   Bag    : "suitcase" | "briefcase" | "handbag" | nil (bagage dans la main droite)
 
 local GuestData = {}
 
-local function guest(id, name, shirt, pants, skin, style)
-	return { Id = id, Name = name, Shirt = shirt, Pants = pants, Skin = skin, Style = style or {} }
+local function guest(id, name, skin, outfit, extra)
+	local style = { Outfit = outfit }
+	for k, v in pairs(extra or {}) do
+		style[k] = v
+	end
+	return {
+		Id = id, Name = name, Skin = skin, Style = style,
+		Shirt = Color3.fromRGB(90, 90, 100), Pants = Color3.fromRGB(40, 40, 50),
+	}
 end
 
 GuestData.Guests = {
-	guest(1, "M. Armand", Color3.fromRGB(120, 60, 50), Color3.fromRGB(40, 40, 55), Color3.fromRGB(224, 172, 139), {
-		Hair = Color3.fromRGB(36, 28, 24), HairStyle = "short",
-		Hat = "fedora", HatColor = Color3.fromRGB(70, 58, 46),
-		Coat = "trench", CoatColor = Color3.fromRGB(140, 112, 76),
-		Tie = Color3.fromRGB(110, 24, 28), Mustache = true,
-		Bag = "suitcase", BagColor = Color3.fromRGB(100, 62, 34),
-		Shoes = Color3.fromRGB(30, 22, 18), Scale = 1.04,
-	}),
-	guest(2, "Mme Lefèvre", Color3.fromRGB(70, 90, 120), Color3.fromRGB(60, 50, 50), Color3.fromRGB(240, 190, 160), {
-		Hair = Color3.fromRGB(168, 160, 150), HairStyle = "bun",
-		Coat = "dress", CoatColor = Color3.fromRGB(52, 64, 92),
-		Bag = "handbag", BagColor = Color3.fromRGB(88, 40, 38),
-		Shoes = Color3.fromRGB(34, 26, 24), Scale = 0.96,
-	}),
-	guest(3, "M. Dubois", Color3.fromRGB(90, 110, 70), Color3.fromRGB(50, 45, 40), Color3.fromRGB(200, 150, 120), {
-		Hair = Color3.fromRGB(90, 70, 50), HairStyle = "short",
-		Hat = "cap", HatColor = Color3.fromRGB(60, 70, 52),
-		Coat = "blazer", CoatColor = Color3.fromRGB(74, 86, 56),
-		Glasses = true,
-		Bag = "briefcase", BagColor = Color3.fromRGB(52, 38, 28),
-		Shoes = Color3.fromRGB(40, 30, 24), Scale = 1.0,
-	}),
-	guest(4, "Mlle Castel", Color3.fromRGB(150, 110, 60), Color3.fromRGB(35, 35, 45), Color3.fromRGB(235, 185, 150), {
-		Hair = Color3.fromRGB(110, 60, 34), HairStyle = "long",
-		Coat = "blazer", CoatColor = Color3.fromRGB(126, 92, 52),
-		Bag = "handbag", BagColor = Color3.fromRGB(150, 40, 50),
-		Shoes = Color3.fromRGB(60, 24, 24), Scale = 0.97,
-	}),
-	guest(5, "M. Okafor", Color3.fromRGB(60, 60, 90), Color3.fromRGB(30, 30, 35), Color3.fromRGB(120, 80, 60), {
-		Hair = Color3.fromRGB(24, 20, 20), HairStyle = "curly",
-		Coat = "blazer", CoatColor = Color3.fromRGB(36, 40, 66),
-		Tie = Color3.fromRGB(160, 130, 50), Glasses = true,
-		Bag = "briefcase", BagColor = Color3.fromRGB(30, 24, 20),
-		Shoes = Color3.fromRGB(20, 16, 14), Scale = 1.08,
-	}),
-	guest(6, "Mme Ivanova", Color3.fromRGB(130, 50, 80), Color3.fromRGB(45, 40, 50), Color3.fromRGB(245, 205, 180), {
-		Hair = Color3.fromRGB(30, 24, 28), HairStyle = "long",
-		Hat = "beret", HatColor = Color3.fromRGB(130, 40, 70),
-		Coat = "dress", CoatColor = Color3.fromRGB(112, 36, 64),
-		Bag = "handbag", BagColor = Color3.fromRGB(30, 24, 30),
-		Shoes = Color3.fromRGB(24, 18, 22), Scale = 0.98,
-	}),
-	guest(7, "M. Tanaka", Color3.fromRGB(80, 80, 80), Color3.fromRGB(35, 40, 55), Color3.fromRGB(225, 180, 140), {
-		Hair = Color3.fromRGB(20, 20, 22), HairStyle = "slick",
-		Coat = "blazer", CoatColor = Color3.fromRGB(66, 66, 70),
-		Tie = Color3.fromRGB(150, 30, 36), Glasses = true,
-		Bag = "briefcase", BagColor = Color3.fromRGB(28, 28, 32),
-		Shoes = Color3.fromRGB(18, 18, 20), Scale = 1.0,
-	}),
-	guest(8, "Mme Moreau", Color3.fromRGB(160, 150, 90), Color3.fromRGB(60, 55, 45), Color3.fromRGB(215, 165, 130), {
-		Hair = Color3.fromRGB(150, 140, 130), HairStyle = "curly",
-		Coat = "blazer", CoatColor = Color3.fromRGB(150, 138, 84),
-		Bag = "suitcase", BagColor = Color3.fromRGB(92, 60, 50),
-		Shoes = Color3.fromRGB(50, 36, 30), Scale = 0.94,
-	}),
+	guest(1, "Le Preppy", Color3.fromRGB(226, 176, 138), "preppy"),
+	guest(2, "Le Rockeur", Color3.fromRGB(226, 176, 138), "rockeur"),
+	guest(3, "Miami Vice", Color3.fromRGB(226, 176, 138), "miami"),
+	guest(4, "Le Hip-Hop", Color3.fromRGB(112, 74, 54), "hiphop"),
+	guest(5, "New Wave", Color3.fromRGB(226, 176, 138), "newwave"),
+	guest(6, "Le Sportif", Color3.fromRGB(226, 176, 138), "sportif"),
+	guest(7, "Le Gentleman", Color3.fromRGB(226, 176, 138), "gentleman"),
+	guest(8, "Le Surfeur", Color3.fromRGB(214, 164, 124), "surfeur"),
+	guest(9, "Le Punk", Color3.fromRGB(226, 176, 138), "punk"),
+	guest(10, "Le Casual", Color3.fromRGB(226, 176, 138), "casual"),
+	guest(11, "Breakdancer", Color3.fromRGB(112, 74, 54), "breakdancer"),
+	guest(12, "Le Yuppie", Color3.fromRGB(226, 176, 138), "yuppie"),
+	guest(13, "Fille Aérobic", Color3.fromRGB(240, 196, 165), "aerobic"),
+	guest(14, "Gilet Rouge", Color3.fromRGB(226, 176, 138), "gilet"),
+	guest(15, "Cowboy Texan", Color3.fromRGB(214, 164, 124), "cowboy"),
+	guest(16, "Le Geek", Color3.fromRGB(240, 196, 165), "geek"),
+	guest(17, "La Pop Star", Color3.fromRGB(240, 196, 165), "popstar"),
+	guest(18, "Le Biker", Color3.fromRGB(226, 176, 138), "biker"),
+	guest(19, "Roller Disco", Color3.fromRGB(214, 164, 124), "roller"),
+	guest(20, "Romantique", Color3.fromRGB(240, 196, 165), "romantique"),
 }
+
+-- Quelques bagages pour les looks "voyageurs"
+GuestData.Guests[12].Style.Bag = "briefcase"
+GuestData.Guests[12].Style.BagColor = Color3.fromRGB(40, 30, 24)
+GuestData.Guests[15].Style.Bag = "suitcase"
+GuestData.Guests[15].Style.BagColor = Color3.fromRGB(110, 68, 38)
+GuestData.Guests[17].Style.Bag = "handbag"
+GuestData.Guests[17].Style.BagColor = Color3.fromRGB(255, 120, 190)
 
 return GuestData
 ]]></ProtectedString></Properties></Item><Item class="Folder" referent="RBX3"><Properties><string name="Name">Remotes</string></Properties><Item class="RemoteEvent" referent="RBX2"><Properties><string name="Name">ReceptionNotice</string></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX11"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="ModuleScript" referent="RBX31"><Properties><string name="Name">GuestRig</string><ProtectedString name="Source"><![CDATA[-- GuestRig (ModuleScript dans ServerScriptService)
@@ -145,6 +124,8 @@ return GuestData
 local CollectionService = game:GetService("CollectionService")
 
 local GuestRig = {}
+
+local Outfits = require(script.Parent:WaitForChild("GuestOutfits"))
 
 local function part(parent, name, size, color, material, shape)
 	local p = Instance.new("Part")
@@ -362,8 +343,12 @@ function GuestRig.build(data)
 	motor("Left Hip", torso, leftLeg, CFrame.new(-1, -1, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0), CFrame.new(-0.5, 1, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0))
 
 	-- Habits
-	dressTorso(model, torso, data, st, coat, coatColor)
-	dressHead(model, head, st)
+	if st.Outfit then
+		Outfits.dress({ torso = torso, head = head, rArm = rightArm, lArm = leftArm, rLeg = rightLeg, lLeg = leftLeg, skin = data.Skin }, st.Outfit)
+	else
+		dressTorso(model, torso, data, st, coat, coatColor)
+		dressHead(model, head, st)
+	end
 	local cuffColor = data.Shirt:Lerp(Color3.new(1, 1, 1), 0.6)
 	for _, arm in ipairs({ rightArm, leftArm }) do
 		accessory(model, arm, "Hand", Vector3.new(0.96, 0.45, 0.96), CFrame.new(0, -0.78, 0), data.Skin)
@@ -372,7 +357,7 @@ function GuestRig.build(data)
 		end
 	end
 	local shoes = st.Shoes or Color3.fromRGB(30, 24, 20)
-	for _, leg in ipairs({ rightLeg, leftLeg }) do
+	for _, leg in ipairs(st.Outfit and {} or { rightLeg, leftLeg }) do
 		accessory(model, leg, "Shoe", Vector3.new(1.04, 0.4, 1.2), CFrame.new(0, -0.8, -0.08), shoes, Enum.Material.Leather)
 	end
 
@@ -485,7 +470,900 @@ function GuestRig.showKey(model)
 end
 
 return GuestRig
-]]></ProtectedString></Properties></Item><Item class="Folder" referent="RBX30"><Properties><string name="Name">Build</string></Properties><Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">BuildKit</string><ProtectedString name="Source"><![CDATA[-- BuildKit (ModuleScript dans ServerScriptService > Build)
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX900"><Properties><string name="Name">GuestOutfits</string><ProtectedString name="Source"><![CDATA[-- GuestOutfits (ModuleScript dans ServerScriptService)
+-- Les 20 looks années 80 des clients R6 (10 de l'image de référence + 10 inventés).
+-- GuestRig appelle GuestOutfits.dress(ctx, nomDeTenue). Tout est fait avec des pièces collées
+-- (Weld) sur les membres R6, donc la marche de GuestAnimator les fait bouger naturellement.
+
+local Outfits = {}
+local O = {}
+
+local V, CF = Vector3.new, CFrame.new
+local function rgb(r, g, b)
+	return Color3.fromRGB(r, g, b)
+end
+
+local FAB = Enum.Material.Fabric
+local LEA = Enum.Material.Leather
+local MET = Enum.Material.Metal
+local NEO = Enum.Material.Neon
+local SMO = Enum.Material.SmoothPlastic
+
+local WHITE = rgb(240, 240, 244)
+local BLACK = rgb(22, 22, 26)
+local GOLD = rgb(214, 170, 52)
+local SILVER = rgb(190, 194, 205)
+local HAIR_BROWN = rgb(116, 64, 38)
+local HAIR_DARK = rgb(24, 20, 26)
+
+----------------------------------------------------------------------
+-- Pièces de base
+----------------------------------------------------------------------
+
+local function make(limb, class, name, size, offset, color, material)
+	local p = Instance.new(class)
+	p.Name = name
+	p.Size = size
+	p.Color = color
+	p.Material = material or SMO
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.CanCollide = false
+	p.CanTouch = false
+	p.Massless = true
+	p.Parent = limb.Parent
+	local w = Instance.new("Weld")
+	w.Part0 = limb
+	w.Part1 = p
+	w.C0 = offset
+	w.Parent = p
+	return p
+end
+
+local function box(limb, name, size, offset, color, material)
+	return make(limb, "Part", name, size, offset, color, material)
+end
+
+local function wedge(limb, name, size, offset, color, material)
+	return make(limb, "WedgePart", name, size, offset, color, material)
+end
+
+local function ball(limb, name, d, offset, color, material)
+	local p = make(limb, "Part", name, V(d, d, d), offset, color, material)
+	p.Shape = Enum.PartType.Ball
+	return p
+end
+
+local function surface(p, face, ppu)
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = face or Enum.NormalId.Front
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sg.PixelsPerStud = ppu or 50
+	sg.LightInfluence = 0.25
+	sg.Parent = p
+	return sg
+end
+
+local function label(parent, text, color, font, pos, size)
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Size = size or UDim2.fromScale(1, 1)
+	t.Position = pos or UDim2.new()
+	t.Text = text
+	t.TextColor3 = color
+	t.Font = font or Enum.Font.GothamBlack
+	t.TextScaled = true
+	t.Parent = parent
+	return t
+end
+
+local function hardStripes(colors)
+	local kp, n = {}, #colors
+	for i, col in ipairs(colors) do
+		kp[#kp + 1] = ColorSequenceKeypoint.new(i == 1 and 0 or ((i - 1) / n + 0.0001), col)
+		kp[#kp + 1] = ColorSequenceKeypoint.new(i == n and 1 or (i / n), col)
+	end
+	return ColorSequence.new(kp)
+end
+
+-- Damier / pied-de-poule simplifié sur une face
+local function checker(host, face, cols, rows, c1, c2)
+	local sg = surface(host, face, 40)
+	local holder = Instance.new("Frame")
+	holder.Size = UDim2.fromScale(1, 1)
+	holder.BackgroundTransparency = 1
+	holder.Parent = sg
+	local lay = Instance.new("UIGridLayout")
+	lay.CellSize = UDim2.fromScale(1 / cols, 1 / rows)
+	lay.CellPadding = UDim2.new()
+	lay.SortOrder = Enum.SortOrder.LayoutOrder
+	lay.Parent = holder
+	for i = 0, cols * rows - 1 do
+		local f = Instance.new("Frame")
+		f.BorderSizePixel = 0
+		f.BackgroundColor3 = ((i % cols) + math.floor(i / cols)) % 2 == 0 and c1 or c2
+		f.LayoutOrder = i
+		f.Parent = holder
+	end
+end
+
+local function legsOf(c)
+	return { c.rLeg, c.lLeg }
+end
+
+local function armsOf(c)
+	return { c.rArm, c.lArm }
+end
+
+----------------------------------------------------------------------
+-- Vêtements réutilisables
+----------------------------------------------------------------------
+
+-- Veste fermée (torse + corps rembourré)
+local function jacket(c, color, mat)
+	c.torso.Color = color
+	c.torso.Material = mat or FAB
+	box(c.torso, "JacketBody", V(2.12, 1.85, 1.12), CF(0, 0.02, 0), color, mat or FAB)
+end
+
+-- Veste ouverte : on voit la chemise/le t-shirt au milieu
+local function openJacket(c, color, shirt, half, mat)
+	half = half or 0.45
+	c.torso.Color = shirt
+	c.torso.Material = FAB
+	box(c.torso, "JacketBack", V(2.12, 1.85, 0.5), CF(0, 0.02, 0.31), color, mat or FAB)
+	local w = 1.06 - half
+	for _, sx in ipairs({ -1, 1 }) do
+		box(c.torso, "JacketFlap", V(w, 1.85, 1.12), CF(sx * (half + w / 2), 0.02, 0), color, mat or FAB)
+		local lap = box(c.torso, "Lapel", V(0.2, 1.0, 0.07), CF(sx * (half + 0.08), 0.55, -0.6) * CFrame.Angles(0, 0, -sx * 0.22), color:Lerp(BLACK, 0.18), mat or FAB)
+		lap.Material = mat or FAB
+	end
+end
+
+-- Manches longues rembourrées (bras colorés)
+local function sleeves(c, color, h, mat)
+	h = h or 1.55
+	for _, a in ipairs(armsOf(c)) do
+		a.Color = color
+		a.Material = mat or FAB
+		box(a, "Sleeve", V(1.12, h, 1.12), CF(0, 1 - h / 2 + 0.02, 0), color, mat or FAB)
+	end
+end
+
+-- Manches courtes ou retroussées (avant-bras = peau), avec revers
+local function shortSleeves(c, color, h, cuff, mat)
+	h = h or 0.85
+	for _, a in ipairs(armsOf(c)) do
+		box(a, "Sleeve", V(1.12, h, 1.12), CF(0, 1 - h / 2 + 0.02, 0), color, mat or FAB)
+		if cuff then
+			box(a, "SleeveCuff", V(1.17, 0.16, 1.17), CF(0, 1 - h + 0.08, 0), cuff, mat or FAB)
+		end
+	end
+end
+
+-- Pantalon large
+local function pants(c, color, w, mat)
+	w = w or 1.2
+	for _, l in ipairs(legsOf(c)) do
+		l.Color = color
+		l.Material = mat or FAB
+		box(l, "Pant", V(w, 1.75, w + 0.05), CF(0, 0.12, 0), color, mat or FAB)
+	end
+end
+
+-- Baskets
+local function sneakers(c, color, accent, sole)
+	for _, l in ipairs(legsOf(c)) do
+		box(l, "Shoe", V(1.12, 0.46, 1.4), CF(0, -0.74, -0.12), color, LEA)
+		box(l, "Sole", V(1.16, 0.12, 1.44), CF(0, -0.95, -0.12), sole or WHITE, SMO)
+		box(l, "ShoeToe", V(1.14, 0.3, 0.4), CF(0, -0.8, -0.5), color:Lerp(WHITE, 0.15), LEA)
+		if accent then
+			box(l, "ShoeAccent", V(1.14, 0.1, 0.9), CF(0, -0.62, -0.1), accent, SMO)
+		end
+	end
+end
+
+local function belt(c, color, buckle, studs)
+	box(c.torso, "Belt", V(2.14, 0.2, 1.14), CF(0, -0.85, 0), color, LEA)
+	box(c.torso, "Buckle", V(0.32, 0.24, 0.06), CF(0, -0.85, -0.58), buckle or GOLD, MET)
+	if studs then
+		for i = -4, 4 do
+			if i ~= 0 then
+				ball(c.torso, "Stud", 0.1, CF(i * 0.22, -0.85, -0.58), SILVER, MET)
+			end
+		end
+	end
+end
+
+-- Chaîne en U sur le torse
+local function chain(c, color, drop, n)
+	n = n or 11
+	drop = drop or 0.9
+	for i = 0, n - 1 do
+		local t = (i / (n - 1)) * 2 - 1
+		ball(c.torso, "Chain", 0.17, CF(t * 0.7, 0.92 - drop * (1 - t * t), -0.6), color or GOLD, MET)
+	end
+end
+
+-- Déchirures de jean (peau + tissu orangé)
+local function rips(c)
+	for _, l in ipairs(legsOf(c)) do
+		box(l, "Rip", V(0.5, 0.34, 0.05), CF(0.05, 0.38, -0.62), rgb(150, 100, 64), FAB)
+		box(l, "Rip", V(0.4, 0.26, 0.05), CF(-0.05, -0.2, -0.62), rgb(150, 100, 64), FAB)
+	end
+end
+
+-- Bandes sur le côté extérieur des jambes
+local function legStripes(c, color, n)
+	n = n or 3
+	for _, l in ipairs(legsOf(c)) do
+		local sx = (l == c.rLeg) and 1 or -1
+		for i = 1, n do
+			box(l, "LegStripe", V(0.05, 1.75, 0.09), CF(sx * 0.62, 0.12, (i - (n + 1) / 2) * 0.22), color, SMO)
+		end
+	end
+end
+
+-- Bandes sur le côté extérieur des bras
+local function armStripes(c, color, n)
+	n = n or 3
+	for _, a in ipairs(armsOf(c)) do
+		local sx = (a == c.rArm) and 1 or -1
+		for i = 1, n do
+			box(a, "ArmStripe", V(0.05, 1.5, 0.09), CF(sx * 0.58, 0.22, (i - (n + 1) / 2) * 0.22), color, SMO)
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- Visage : lunettes, visière, bandeau, casquette
+----------------------------------------------------------------------
+
+local function shades(c, color)
+	local h = c.head
+	for _, sx in ipairs({ -1, 1 }) do
+		box(h, "Lens", V(0.5, 0.3, 0.05), CF(sx * 0.3, 0.1, -0.66), color or BLACK, SMO)
+		box(h, "ShadeArm", V(0.05, 0.06, 0.8), CF(sx * 0.63, 0.12, -0.25), color or BLACK, SMO)
+	end
+	box(h, "ShadeBridge", V(0.14, 0.07, 0.05), CF(0, 0.15, -0.66), color or BLACK, SMO)
+end
+
+local function visor(c)
+	local h = c.head
+	local cols = { rgb(0, 220, 255), rgb(150, 90, 255), rgb(255, 60, 190) }
+	for i, col in ipairs(cols) do
+		box(h, "Visor", V(0.47, 0.28, 0.1), CF((i - 2) * 0.46, 0.12, -0.67), col, NEO)
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		box(h, "VisorArm", V(0.08, 0.2, 1.2), CF(sx * 0.68, 0.12, -0.05), rgb(150, 90, 255), NEO)
+	end
+end
+
+local function headband(c)
+	local h = c.head
+	local cols = { rgb(30, 70, 200), WHITE, rgb(215, 30, 45) }
+	for i, col in ipairs(cols) do
+		box(h, "Headband", V(1.36, 0.12, 1.36), CF(0, 0.52 - i * 0.12, 0), col, FAB)
+	end
+end
+
+local function cap(c, color, logo)
+	local h = c.head
+	box(h, "CapCrown", V(1.4, 0.62, 1.4), CF(0, 0.66, 0), color, FAB)
+	box(h, "CapVisor", V(1.3, 0.1, 0.8), CF(0, 0.45, -0.95) * CFrame.Angles(0.18, 0, 0), color, FAB)
+	box(h, "CapBack", V(1.3, 0.5, 0.3), CF(0, 0.3, 0.6), color, FAB)
+	if logo then
+		box(h, "CapLogo", V(0.26, 0.26, 0.04), CF(0, 0.7, -0.72), logo, SMO)
+	end
+end
+
+----------------------------------------------------------------------
+-- Coiffures
+----------------------------------------------------------------------
+
+local function spike(head, name, base, tip, thick, color)
+	local len = (tip - base).Magnitude
+	local cf = CFrame.lookAt(base, tip) * CF(0, 0, -len / 2)
+	return box(head, name, V(thick, thick, len), cf, color, FAB)
+end
+
+local function spikes(head, color, n, r, y, out, lift, thick)
+	for i = 1, n do
+		local a = (i / n) * math.pi * 2
+		local k = 0.75 + 0.5 * (((i * 37) % 10) / 10)
+		local base = V(math.cos(a) * r, y, math.sin(a) * r)
+		local tip = base + V(math.cos(a) * out * k, lift * k, math.sin(a) * out * k)
+		spike(head, "Spike", base, tip, thick, color)
+	end
+end
+
+local function cap_base(head, color, thick)
+	box(head, "Hair", V(1.34, thick or 0.45, 1.34), CF(0, 0.5, 0.02), color, FAB)
+	box(head, "Hair", V(1.34, 0.85, 0.3), CF(0, 0.15, 0.55), color, FAB)
+	for _, sx in ipairs({ -1, 1 }) do
+		box(head, "Hair", V(0.14, 0.5, 0.9), CF(sx * 0.64, 0.25, 0.08), color, FAB)
+	end
+end
+
+local function hair(c, kind, color)
+	local h = c.head
+	color = color or HAIR_BROWN
+	if kind == "swept" then
+		cap_base(h, color)
+		box(h, "Hair", V(1.3, 0.34, 0.6), CF(0, 0.7, -0.45) * CFrame.Angles(0.35, 0, 0), color, FAB)
+		ball(h, "Hair", 0.6, CF(-0.35, 0.78, 0.1), color, FAB)
+		ball(h, "Hair", 0.6, CF(0.3, 0.8, -0.1), color, FAB)
+	elseif kind == "tousled" then
+		cap_base(h, color)
+		for _, s in ipairs({ { -0.4, 0.75, 0 }, { 0.4, 0.75, 0.05 }, { 0, 0.85, -0.25 }, { 0, 0.8, 0.3 }, { -0.62, 0.4, -0.2 }, { 0.62, 0.4, -0.2 } }) do
+			ball(h, "Hair", 0.62, CF(s[1], s[2], s[3]), color, FAB)
+		end
+		box(h, "Hair", V(1.3, 0.3, 0.5), CF(0, 0.68, -0.5) * CFrame.Angles(0.45, 0, 0), color, FAB)
+	elseif kind == "messy" then
+		cap_base(h, color, 0.5)
+		spikes(h, color, 18, 0.5, 0.65, 0.85, 0.55, 0.36)
+		spikes(h, color, 8, 0.65, 0.2, 0.7, 0.1, 0.3)
+		box(h, "Hair", V(1.2, 0.3, 0.45), CF(0, 0.7, -0.5) * CFrame.Angles(0.5, 0, 0), color, FAB)
+	elseif kind == "spiky" then
+		cap_base(h, color, 0.5)
+		spikes(h, color, 12, 0.45, 0.7, 0.35, 1.0, 0.34)
+		spikes(h, color, 6, 0.2, 0.75, 0.15, 1.35, 0.3)
+		box(h, "Hair", V(1.2, 0.25, 0.4), CF(0, 0.72, -0.5) * CFrame.Angles(0.5, 0, 0), color, FAB)
+	elseif kind == "curlybig" then
+		cap_base(h, color)
+		local spots = {
+			{ 0, 0.78, 0 }, { -0.4, 0.7, 0.2 }, { 0.4, 0.7, 0.2 }, { -0.4, 0.7, -0.2 }, { 0.4, 0.7, -0.2 },
+			{ 0, 0.72, -0.4 }, { 0, 0.72, 0.4 }, { -0.62, 0.4, 0.2 }, { 0.62, 0.4, 0.2 }, { -0.55, 0.2, 0.5 },
+			{ 0.55, 0.2, 0.5 }, { -0.62, 0.45, -0.25 }, { 0.62, 0.45, -0.25 },
+		}
+		for _, s in ipairs(spots) do
+			ball(h, "Curl", 0.62, CF(s[1], s[2], s[3]), color, FAB)
+		end
+	elseif kind == "surf" then
+		cap_base(h, color, 0.5)
+		box(h, "Hair", V(1.6, 1.6, 0.35), CF(0, -0.3, 0.62), color, FAB)
+		for _, sx in ipairs({ -1, 1 }) do
+			box(h, "Hair", V(0.34, 1.25, 1.0), CF(sx * 0.72, -0.12, 0.15), color, FAB)
+			ball(h, "Wave", 0.5, CF(sx * 0.78, -0.75, 0.2), color, FAB)
+		end
+		ball(h, "Wave", 0.6, CF(-0.3, 0.8, 0), color, FAB)
+		ball(h, "Wave", 0.6, CF(0.3, 0.8, 0), color, FAB)
+		box(h, "Hair", V(1.3, 0.3, 0.5), CF(0, 0.68, -0.5) * CFrame.Angles(0.4, 0, 0), color, FAB)
+	elseif kind == "slick" then
+		box(h, "Hair", V(1.3, 0.3, 1.3), CF(0, 0.54, 0.02), color, FAB)
+		box(h, "Hair", V(1.28, 0.7, 0.25), CF(0, 0.2, 0.55), color, FAB)
+		box(h, "Hair", V(1.3, 0.12, 0.3), CF(0, 0.62, -0.5), color, FAB)
+	elseif kind == "ponytail" then
+		cap_base(h, color)
+		ball(h, "Pony", 0.7, CF(0, 0.7, 0.45), color, FAB)
+		box(h, "Pony", V(0.4, 1.3, 0.4), CF(0, 0.2, 0.75) * CFrame.Angles(-0.25, 0, 0), color, FAB)
+		box(h, "Hair", V(1.3, 0.3, 0.5), CF(0, 0.68, -0.48) * CFrame.Angles(0.4, 0, 0), color, FAB)
+	elseif kind == "bighair" then
+		cap_base(h, color, 0.5)
+		for _, s in ipairs({ { 0, 0.85, 0 }, { -0.55, 0.7, 0.1 }, { 0.55, 0.7, 0.1 }, { 0, 0.75, -0.45 }, { 0, 0.75, 0.5 }, { -0.8, 0.2, 0.2 }, { 0.8, 0.2, 0.2 }, { -0.7, -0.3, 0.35 }, { 0.7, -0.3, 0.35 }, { 0, -0.1, 0.8 } }) do
+			ball(h, "Curl", 0.85, CF(s[1], s[2], s[3]), color, FAB)
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- Les 10 looks de l'image
+----------------------------------------------------------------------
+
+O.preppy = function(c)
+	local jk = rgb(238, 238, 240)
+	openJacket(c, jk, WHITE, 0.45)
+	shortSleeves(c, jk, 1.2, rgb(215, 215, 220))
+	-- pull rose noué sur les épaules
+	local pink = rgb(240, 160, 190)
+	box(c.torso, "Sweater", V(2.2, 0.3, 1.18), CF(0, 0.82, 0), pink, FAB)
+	for _, sx in ipairs({ -1, 1 }) do
+		box(c.torso, "SweaterHang", V(0.38, 1.0, 0.12), CF(sx * 0.3, 0.3, -0.62) * CFrame.Angles(0, 0, sx * 0.08), pink, FAB)
+	end
+	box(c.torso, "SweaterKnot", V(0.5, 0.36, 0.2), CF(0, 0.55, -0.64), pink:Lerp(BLACK, 0.12), FAB)
+	belt(c, rgb(110, 70, 40), GOLD)
+	pants(c, rgb(236, 228, 208), 1.22)
+	sneakers(c, WHITE)
+	hair(c, "swept", HAIR_BROWN)
+	shades(c)
+end
+
+O.rockeur = function(c)
+	local lea = rgb(26, 26, 30)
+	openJacket(c, lea, rgb(30, 30, 34), 0.45, LEA)
+	sleeves(c, lea, 1.55, LEA)
+	-- t-shirt tête de mort
+	local tee = box(c.torso, "SkullTee", V(0.8, 1.2, 0.04), CF(0, 0.15, -0.52), rgb(30, 30, 34), FAB)
+	label(surface(tee), "💀", rgb(225, 225, 230))
+	-- clous et zip
+	for i = 0, 5 do
+		for _, sx in ipairs({ -1, 1 }) do
+			ball(c.torso, "Stud", 0.09, CF(sx * (0.56 + i * 0.0), 0.95 - i * 0.2, -0.62), SILVER, MET)
+		end
+	end
+	box(c.torso, "Zip", V(0.05, 1.3, 0.05), CF(0.7, -0.05, -0.6) * CFrame.Angles(0, 0, 0.25), SILVER, MET)
+	belt(c, BLACK, SILVER, true)
+	pants(c, rgb(28, 28, 32), 1.22)
+	rips(c)
+	sneakers(c, SILVER, nil, SILVER)
+	hair(c, "messy", rgb(70, 44, 32))
+	shades(c)
+end
+
+O.miami = function(c)
+	local blue = rgb(150, 190, 240)
+	openJacket(c, blue, rgb(238, 130, 168), 0.42)
+	shortSleeves(c, blue, 1.1, blue:Lerp(WHITE, 0.4))
+	belt(c, WHITE, WHITE)
+	pants(c, blue, 1.22)
+	sneakers(c, WHITE)
+	hair(c, "tousled", rgb(120, 70, 40))
+	shades(c)
+end
+
+O.hiphop = function(c)
+	jacket(c, rgb(18, 18, 20))
+	sleeves(c, rgb(18, 18, 20), 1.55)
+	armStripes(c, WHITE, 3)
+	box(c.torso, "Zip", V(0.06, 1.8, 0.05), CF(0, 0, -0.58), SILVER, MET)
+	pants(c, rgb(18, 18, 20), 1.22)
+	legStripes(c, WHITE, 3)
+	chain(c, GOLD, 0.95, 13)
+	ball(c.torso, "ChainBadge", 0.34, CF(0, -0.1, -0.62), GOLD, MET)
+	sneakers(c, WHITE, rgb(20, 20, 20))
+	cap(c, rgb(18, 18, 20), WHITE)
+end
+
+O.newwave = function(c)
+	c.torso.Color = rgb(18, 18, 22)
+	local cy, ma, ye, bl = rgb(0, 200, 235), rgb(235, 40, 160), rgb(255, 205, 40), rgb(20, 20, 30)
+	-- veste patchwork géométrique
+	box(c.torso, "JacketBack", V(2.12, 1.85, 0.5), CF(0, 0.02, 0.31), bl, FAB)
+	box(c.torso, "PanelL", V(0.9, 1.85, 1.12), CF(-0.62, 0.02, 0), bl, FAB)
+	box(c.torso, "PanelR", V(0.9, 1.85, 1.12), CF(0.62, 0.02, 0), cy, FAB)
+	wedge(c.torso, "TriMa", V(0.9, 0.9, 0.06), CF(-0.62, 0.35, -0.6), ma, FAB)
+	wedge(c.torso, "TriYe", V(0.9, 0.8, 0.06), CF(0.62, -0.4, -0.6) * CFrame.Angles(0, 0, math.pi), ye, FAB)
+	wedge(c.torso, "TriBl", V(0.6, 0.7, 0.06), CF(0.7, 0.45, -0.6), bl, FAB)
+	local armCols = { { cy, ye, bl }, { bl, ma, cy } }
+	for i, a in ipairs(armsOf(c)) do
+		local cols = armCols[i]
+		a.Color = cols[1]
+		box(a, "SleeveTop", V(1.12, 0.8, 1.12), CF(0, 0.6, 0), cols[1], FAB)
+		box(a, "SleeveMid", V(1.12, 0.6, 1.12), CF(0, 0, 0), cols[2], FAB)
+		box(a, "SleeveLow", V(1.12, 0.5, 1.12), CF(0, -0.55, 0), cols[3], FAB)
+		wedge(a, "SleeveTri", V(1.14, 0.6, 0.6), CF(0, 0.35, -0.25), cols[3], FAB)
+	end
+	pants(c, rgb(18, 18, 22), 1.25)
+	for _, l in ipairs(legsOf(c)) do
+		wedge(l, "LegTri", V(1.28, 0.9, 0.06), CF(0, -0.35, -0.65), ma, FAB)
+		wedge(l, "LegTri", V(1.28, 0.6, 0.06), CF(0, -0.2, -0.65) * CFrame.Angles(0, 0, math.pi), cy, FAB)
+	end
+	sneakers(c, rgb(18, 18, 22), cy, cy)
+	hair(c, "spiky", HAIR_DARK)
+	visor(c)
+end
+
+O.sportif = function(c)
+	local blue, red = rgb(35, 75, 200), rgb(215, 30, 45)
+	jacket(c, blue)
+	sleeves(c, blue, 1.55)
+	-- bandes rouge/blanc/rouge sur le torse et les manches
+	box(c.torso, "BandRed", V(2.16, 0.3, 1.16), CF(0, 0.05, 0), red, FAB)
+	box(c.torso, "BandWhite", V(2.16, 0.26, 1.16), CF(0, 0.34, 0), WHITE, FAB)
+	box(c.torso, "BandRed", V(2.16, 0.2, 1.16), CF(0, 0.6, 0), red, FAB)
+	for _, a in ipairs(armsOf(c)) do
+		box(a, "RingRed", V(1.16, 0.28, 1.16), CF(0, 0.2, 0), red, FAB)
+		box(a, "RingWhite", V(1.16, 0.22, 1.16), CF(0, 0.5, 0), WHITE, FAB)
+		box(a, "RingEnd", V(1.16, 0.12, 1.16), CF(0, -0.3, 0), WHITE, FAB)
+	end
+	box(c.torso, "Collar", V(1.1, 0.3, 1.0), CF(0, 1.0, 0.02), WHITE, FAB)
+	pants(c, blue, 1.2)
+	for _, l in ipairs(legsOf(c)) do
+		local sx = (l == c.rLeg) and 1 or -1
+		box(l, "SideWhite", V(0.05, 1.75, 0.12), CF(sx * 0.62, 0.12, -0.1), WHITE, SMO)
+		box(l, "SideRed", V(0.05, 1.75, 0.1), CF(sx * 0.62, 0.12, 0.12), red, SMO)
+	end
+	sneakers(c, WHITE, blue)
+	hair(c, "curlybig", HAIR_BROWN)
+	headband(c)
+end
+
+O.gentleman = function(c)
+	local grey, dark = rgb(158, 156, 164), rgb(96, 94, 104)
+	openJacket(c, grey, rgb(20, 20, 22), 0.4)
+	sleeves(c, grey, 1.55)
+	-- pied-de-poule : motif damier sur le devant et les manches
+	for _, d in ipairs(c.torso.Parent:GetChildren()) do
+		if d.Name == "JacketFlap" then
+			checker(d, Enum.NormalId.Front, 4, 10, grey, dark)
+		end
+	end
+	for _, a in ipairs(armsOf(c)) do
+		for _, d in ipairs(a.Parent:GetChildren()) do
+			if d.Name == "Sleeve" then
+				checker(d, Enum.NormalId.Front, 4, 8, grey, dark)
+			end
+		end
+	end
+	box(c.torso, "Turtleneck", V(1.0, 0.3, 0.9), CF(0, 1.02, -0.02), rgb(20, 20, 22), FAB)
+	chain(c, GOLD, 0.35, 9)
+	belt(c, BLACK, GOLD)
+	pants(c, rgb(20, 20, 22), 1.22)
+	sneakers(c, rgb(18, 18, 20), nil, rgb(40, 40, 44))
+	hair(c, "swept", rgb(105, 60, 38))
+end
+
+O.surfeur = function(c)
+	c.torso.Color = WHITE
+	box(c.torso, "TeeBody", V(2.08, 1.85, 1.08), CF(0, 0.05, 0), WHITE, FAB)
+	shortSleeves(c, WHITE, 0.85)
+	-- imprimé coucher de soleil + palmiers
+	local print_ = box(c.torso, "TeePrint", V(1.2, 1.2, 0.04), CF(0, 0.15, -0.56), WHITE, FAB)
+	local sg = surface(print_)
+	local disc = Instance.new("Frame")
+	disc.Size = UDim2.fromScale(0.9, 0.9)
+	disc.Position = UDim2.fromScale(0.05, 0.05)
+	disc.BorderSizePixel = 0
+	disc.BackgroundColor3 = WHITE
+	disc.Parent = sg
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = disc
+	local grad = Instance.new("UIGradient")
+	grad.Rotation = 90
+	grad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, rgb(255, 210, 70)),
+		ColorSequenceKeypoint.new(0.5, rgb(255, 100, 130)),
+		ColorSequenceKeypoint.new(1, rgb(40, 170, 200)),
+	})
+	grad.Parent = disc
+	label(disc, "🌴🌴", WHITE, Enum.Font.GothamBold, UDim2.fromScale(0.1, 0.25), UDim2.fromScale(0.8, 0.6))
+	-- short palmiers arc-en-ciel
+	local bands = { rgb(250, 205, 45), rgb(235, 60, 130), rgb(45, 95, 205), rgb(60, 205, 215) }
+	for _, l in ipairs(legsOf(c)) do
+		for i, col in ipairs(bands) do
+			box(l, "ShortBand", V(1.16, 0.27, 1.2), CF(0, 1.0 - i * 0.25 + 0.12, 0), col, FAB)
+		end
+		local p = box(l, "ShortPalm", V(0.7, 0.6, 0.04), CF(0, 0.6, -0.62), bands[3], FAB)
+		label(surface(p), "🌴", WHITE)
+	end
+	sneakers(c, WHITE)
+	hair(c, "surf", rgb(118, 66, 40))
+	shades(c)
+end
+
+O.punk = function(c)
+	local lea = rgb(22, 22, 26)
+	openJacket(c, lea, rgb(26, 26, 30), 0.42, LEA)
+	sleeves(c, lea, 1.55, LEA)
+	-- t-shirt anarchie
+	local tee = box(c.torso, "AnarchyTee", V(0.85, 1.2, 0.04), CF(0, 0.15, -0.52), rgb(26, 26, 30), FAB)
+	local sg = surface(tee)
+	local ring = Instance.new("Frame")
+	ring.Size = UDim2.fromScale(0.8, 0.6)
+	ring.Position = UDim2.fromScale(0.1, 0.2)
+	ring.BackgroundTransparency = 1
+	ring.Parent = sg
+	local rc = Instance.new("UICorner")
+	rc.CornerRadius = UDim.new(0.5, 0)
+	rc.Parent = ring
+	local rs = Instance.new("UIStroke")
+	rs.Color = rgb(225, 225, 230)
+	rs.Thickness = 4
+	rs.Parent = ring
+	label(ring, "A", rgb(225, 225, 230), Enum.Font.Arcade)
+	-- clous sur les épaules et le col
+	for _, a in ipairs(armsOf(c)) do
+		for i = -2, 2 do
+			box(a, "ShoulderSpike", V(0.1, 0.3, 0.1), CF(i * 0.2, 1.08, 0), SILVER, MET)
+		end
+	end
+	for i = -3, 3 do
+		ball(c.torso, "CollarStud", 0.1, CF(i * 0.3, 1.02, 0.0), SILVER, MET)
+	end
+	belt(c, BLACK, SILVER, true)
+	-- chaîne qui pend de la ceinture
+	for i = 0, 7 do
+		ball(c.torso, "BeltChain", 0.13, CF(-1.08 - math.sin(i / 7 * math.pi) * 0.12, -0.85 - i * 0.16, -0.3 + i * 0.03), SILVER, MET)
+	end
+	pants(c, rgb(28, 28, 32), 1.22)
+	rips(c)
+	sneakers(c, WHITE, BLACK)
+	hair(c, "spiky", HAIR_DARK)
+end
+
+O.casual = function(c)
+	local navy = rgb(26, 42, 88)
+	jacket(c, navy)
+	sleeves(c, navy, 1.55)
+	box(c.torso, "Hood", V(1.3, 0.5, 0.45), CF(0, 1.0, 0.5), navy:Lerp(BLACK, 0.2), FAB)
+	box(c.torso, "Pocket", V(1.3, 0.5, 0.06), CF(0, -0.58, -0.6), navy:Lerp(BLACK, 0.25), FAB)
+	for _, sx in ipairs({ -1, 1 }) do
+		box(c.torso, "Drawstring", V(0.06, 0.55, 0.04), CF(sx * 0.2, 0.62, -0.6), WHITE, FAB)
+	end
+	-- USA + drapeau
+	local pr = box(c.torso, "UsaPrint", V(1.4, 0.95, 0.04), CF(0, 0.05, -0.58), navy, FAB)
+	local sg = surface(pr)
+	label(sg, "USA", WHITE, Enum.Font.GothamBlack, UDim2.fromScale(0.1, 0.02), UDim2.fromScale(0.8, 0.5))
+	local flag = Instance.new("Frame")
+	flag.Size = UDim2.fromScale(0.5, 0.3)
+	flag.Position = UDim2.fromScale(0.25, 0.58)
+	flag.BorderSizePixel = 0
+	flag.BackgroundColor3 = WHITE
+	flag.Parent = sg
+	local fg = Instance.new("UIGradient")
+	fg.Rotation = 90
+	fg.Color = hardStripes({ rgb(210, 40, 50), WHITE, rgb(210, 40, 50), WHITE, rgb(210, 40, 50), WHITE, rgb(210, 40, 50) })
+	fg.Parent = flag
+	local canton = Instance.new("Frame")
+	canton.Size = UDim2.fromScale(0.4, 0.55)
+	canton.BorderSizePixel = 0
+	canton.BackgroundColor3 = rgb(40, 60, 140)
+	canton.Parent = flag
+	pants(c, rgb(110, 150, 205), 1.22)
+	sneakers(c, WHITE)
+	hair(c, "swept", rgb(120, 68, 42))
+end
+
+----------------------------------------------------------------------
+-- 10 looks inventés dans le même style
+----------------------------------------------------------------------
+
+O.breakdancer = function(c)
+	local yellow, teal = rgb(250, 195, 35), rgb(20, 190, 175)
+	jacket(c, yellow)
+	sleeves(c, teal, 1.55)
+	box(c.torso, "Yoke", V(2.16, 0.4, 1.16), CF(0, 0.7, 0), rgb(235, 50, 150), FAB)
+	box(c.torso, "Zip", V(0.06, 1.8, 0.05), CF(0, 0, -0.58), WHITE, SMO)
+	pants(c, BLACK, 1.28)
+	legStripes(c, yellow, 2)
+	sneakers(c, rgb(220, 40, 50), WHITE)
+	-- bonnet
+	local h = c.head
+	box(h, "Beanie", V(1.4, 0.6, 1.4), CF(0, 0.62, 0.02), BLACK, FAB)
+	box(h, "BeanieRoll", V(1.44, 0.2, 1.44), CF(0, 0.38, 0.02), rgb(235, 50, 150), FAB)
+	shades(c, rgb(20, 20, 30))
+end
+
+O.yuppie = function(c)
+	local suit = rgb(70, 74, 90)
+	openJacket(c, suit, WHITE, 0.38)
+	sleeves(c, suit, 1.55)
+	for _, d in ipairs(c.torso.Parent:GetChildren()) do
+		if d.Name == "JacketFlap" then
+			local sg = surface(d, Enum.NormalId.Front, 40)
+			local f = Instance.new("Frame")
+			f.Size = UDim2.fromScale(1, 1)
+			f.BackgroundColor3 = suit
+			f.BorderSizePixel = 0
+			f.Parent = sg
+			local g = Instance.new("UIGradient")
+			g.Color = hardStripes({ suit, rgb(150, 154, 170), suit, rgb(150, 154, 170), suit, rgb(150, 154, 170), suit, rgb(150, 154, 170), suit })
+			g.Parent = f
+		end
+	end
+	-- bretelles rouges + cravate
+	for _, sx in ipairs({ -1, 1 }) do
+		box(c.torso, "Suspender", V(0.12, 1.5, 0.04), CF(sx * 0.4, 0.2, -0.52), rgb(200, 30, 40), FAB)
+	end
+	box(c.torso, "Tie", V(0.2, 1.1, 0.05), CF(0, 0.3, -0.53), rgb(200, 30, 40), FAB)
+	belt(c, BLACK, SILVER)
+	pants(c, suit, 1.22)
+	sneakers(c, rgb(25, 22, 22), nil, rgb(40, 40, 44))
+	hair(c, "slick", rgb(30, 24, 22))
+end
+
+O.aerobic = function(c)
+	local pink, teal = rgb(255, 80, 170), rgb(0, 205, 225)
+	c.torso.Color = pink
+	c.torso.Material = SMO
+	box(c.torso, "Leotard", V(2.06, 1.9, 1.06), CF(0, 0.02, 0), pink, SMO)
+	box(c.torso, "LeoStripe", V(2.1, 0.22, 1.1), CF(0, 0.05, 0), teal, SMO)
+	for _, a in ipairs(armsOf(c)) do
+		box(a, "Wristband", V(1.12, 0.22, 1.12), CF(0, -0.45, 0), teal, FAB)
+		box(a, "Wristband", V(1.12, 0.14, 1.12), CF(0, 0.3, 0), pink, FAB)
+	end
+	for _, l in ipairs(legsOf(c)) do
+		box(l, "Tights", V(1.06, 0.7, 1.06), CF(0, 0.65, 0), pink, SMO)
+		box(l, "LegWarmer", V(1.25, 1.0, 1.25), CF(0, -0.3, 0), rgb(255, 150, 215), FAB)
+	end
+	sneakers(c, WHITE, teal)
+	hair(c, "ponytail", rgb(236, 190, 70))
+	local h = c.head
+	box(h, "Sweatband", V(1.38, 0.18, 1.38), CF(0, 0.4, 0), teal, FAB)
+	box(h, "Scrunchie", V(0.5, 0.5, 0.5), CF(0, 0.72, 0.5), pink, FAB)
+end
+
+O.gilet = function(c)
+	local red = rgb(205, 55, 40)
+	c.torso.Color = WHITE
+	box(c.torso, "Vest", V(2.2, 1.95, 1.2), CF(0, 0.02, 0), red, FAB)
+	box(c.torso, "VestCollar", V(1.3, 0.3, 1.1), CF(0, 1.0, 0.02), red:Lerp(BLACK, 0.2), FAB)
+	for i = 0, 2 do
+		box(c.torso, "VestSeam", V(2.22, 0.06, 1.22), CF(0, 0.55 - i * 0.55, 0), red:Lerp(BLACK, 0.3), FAB)
+	end
+	for _, a in ipairs(armsOf(c)) do
+		a.Color = WHITE
+		a.Material = FAB
+		box(a, "Sleeve", V(1.08, 1.5, 1.08), CF(0, 0.2, 0), WHITE, FAB)
+	end
+	pants(c, rgb(95, 130, 190), 1.2)
+	sneakers(c, WHITE, rgb(205, 55, 40))
+	hair(c, "swept", rgb(110, 70, 45))
+end
+
+O.cowboy = function(c)
+	local tan = rgb(190, 150, 95)
+	jacket(c, rgb(160, 50, 45))
+	sleeves(c, rgb(160, 50, 45), 1.55)
+	checker(c.torso.Parent:FindFirstChild("JacketBody"), Enum.NormalId.Front, 6, 8, rgb(160, 50, 45), rgb(110, 30, 30))
+	box(c.torso, "Yoke", V(2.14, 0.22, 1.14), CF(0, 0.72, 0), rgb(235, 225, 200), FAB)
+	belt(c, rgb(100, 62, 34), GOLD)
+	box(c.torso, "BigBuckle", V(0.6, 0.3, 0.06), CF(0, -0.85, -0.6), GOLD, MET)
+	pants(c, rgb(75, 105, 160), 1.18)
+	for _, l in ipairs(legsOf(c)) do
+		box(l, "Boot", V(1.14, 0.9, 1.3), CF(0, -0.55, -0.05), rgb(105, 62, 34), LEA)
+		box(l, "Heel", V(1.1, 0.2, 0.4), CF(0, -0.95, 0.35), rgb(60, 36, 22), LEA)
+	end
+	local h = c.head
+	hair(c, "swept", rgb(90, 58, 36))
+	box(h, "HatBrimWide", V(2.1, 0.1, 1.9), CF(0, 0.58, -0.05), tan, FAB)
+	box(h, "HatCrown", V(1.3, 0.75, 1.3), CF(0, 1.0, 0), tan, FAB)
+	box(h, "HatBand", V(1.36, 0.14, 1.36), CF(0, 0.7, 0), rgb(90, 55, 30), LEA)
+end
+
+O.geek = function(c)
+	c.torso.Color = rgb(235, 235, 238)
+	box(c.torso, "Shirt", V(2.08, 1.9, 1.08), CF(0, 0.02, 0), rgb(235, 235, 238), FAB)
+	checker(c.torso.Parent:FindFirstChild("Shirt"), Enum.NormalId.Front, 6, 8, rgb(235, 235, 238), rgb(120, 160, 215))
+	shortSleeves(c, rgb(235, 235, 238), 0.85)
+	box(c.torso, "Tie", V(0.14, 1.0, 0.05), CF(0, 0.35, -0.57), rgb(30, 30, 40), FAB)
+	box(c.torso, "PocketProtector", V(0.4, 0.4, 0.05), CF(0.6, 0.45, -0.57), rgb(250, 250, 250), SMO)
+	for i = 0, 2 do
+		box(c.torso, "Pen", V(0.05, 0.28, 0.06), CF(0.5 + i * 0.1, 0.65, -0.6), ({ rgb(30, 80, 200), rgb(200, 30, 40), BLACK })[i + 1], SMO)
+	end
+	belt(c, BLACK, SILVER)
+	pants(c, rgb(160, 150, 120), 1.18)
+	sneakers(c, WHITE, rgb(30, 70, 200))
+	hair(c, "swept", rgb(80, 52, 34))
+	-- grosses lunettes rondes
+	local h = c.head
+	for _, sx in ipairs({ -1, 1 }) do
+		local lens = ball(h, "Lens", 0.5, CF(sx * 0.3, 0.1, -0.66), rgb(200, 225, 240), SMO)
+		lens.Transparency = 0.6
+		local frame = ball(h, "Frame", 0.56, CF(sx * 0.3, 0.1, -0.64), rgb(30, 30, 40), SMO)
+		frame.Transparency = 0.2
+	end
+	box(h, "GlassesBridge", V(0.16, 0.05, 0.05), CF(0, 0.15, -0.66), rgb(30, 30, 40), SMO)
+end
+
+O.popstar = function(c)
+	local pink, black = rgb(255, 120, 190), rgb(22, 22, 26)
+	c.torso.Color = pink
+	box(c.torso, "Top", V(2.08, 1.3, 1.08), CF(0, 0.38, 0), pink, FAB)
+	box(c.torso, "TopLace", V(2.1, 0.12, 1.1), CF(0, -0.2, 0), black, FAB)
+	box(c.torso, "Skirt", V(2.3, 1.2, 1.3), CF(0, -0.9, 0), black, FAB)
+	box(c.torso, "SkirtFrill", V(2.5, 0.22, 1.5), CF(0, -1.45, 0), rgb(255, 120, 190), FAB)
+	for _, a in ipairs(armsOf(c)) do
+		box(a, "Glove", V(1.1, 1.0, 1.1), CF(0, -0.45, 0), black, FAB)
+		for i = 0, 2 do
+			box(a, "Bracelet", V(1.16, 0.08, 1.16), CF(0, 0.3 - i * 0.14, 0), ({ rgb(255, 235, 90), rgb(0, 220, 240), rgb(255, 255, 255) })[i + 1], NEO)
+		end
+	end
+	for _, l in ipairs(legsOf(c)) do
+		l.Color = black
+		box(l, "Tights", V(1.05, 1.5, 1.05), CF(0, 0.2, 0), black, FAB)
+	end
+	sneakers(c, WHITE, pink)
+	hair(c, "bighair", rgb(240, 196, 80))
+	local h = c.head
+	box(h, "BowCenter", V(0.3, 0.3, 0.3), CF(0, 0.75, -0.1), pink, FAB)
+	for _, sx in ipairs({ -1, 1 }) do
+		box(h, "BowWing", V(0.6, 0.4, 0.2), CF(sx * 0.45, 0.78, -0.1) * CFrame.Angles(0, 0, sx * 0.25), pink, FAB)
+	end
+end
+
+O.biker = function(c)
+	local denim = rgb(70, 100, 155)
+	c.torso.Color = rgb(30, 30, 34)
+	openJacket(c, denim, rgb(30, 30, 34), 0.4)
+	for _, a in ipairs(armsOf(c)) do
+		box(a, "ArmHole", V(1.0, 0.3, 1.0), CF(0, 0.85, 0), denim, FAB)
+	end
+	local patch = box(c.torso, "Patch", V(0.55, 0.55, 0.04), CF(-0.62, 0.3, -0.6), rgb(30, 30, 34), FAB)
+	label(surface(patch), "🦅", rgb(255, 210, 70))
+	belt(c, BLACK, SILVER)
+	pants(c, rgb(25, 25, 30), 1.2)
+	for _, l in ipairs(legsOf(c)) do
+		box(l, "Boot", V(1.14, 0.9, 1.3), CF(0, -0.55, -0.05), BLACK, LEA)
+		box(l, "Buckle", V(0.2, 0.1, 0.06), CF(0, -0.35, -0.7), SILVER, MET)
+	end
+	hair(c, "surf", rgb(70, 44, 30))
+	local h = c.head
+	box(h, "Bandana", V(1.38, 0.3, 1.38), CF(0, 0.45, 0), rgb(200, 30, 40), FAB)
+	box(h, "BandanaKnot", V(0.35, 0.35, 0.3), CF(0, 0.4, 0.78), rgb(200, 30, 40), FAB)
+	box(h, "Beard", V(1.0, 0.45, 0.2), CF(0, -0.38, -0.55), rgb(60, 40, 28), FAB)
+	shades(c)
+end
+
+O.roller = function(c)
+	local yellow = rgb(255, 215, 50)
+	c.torso.Color = WHITE
+	box(c.torso, "Tank", V(2.08, 1.85, 1.08), CF(0, 0.05, 0), WHITE, FAB)
+	box(c.torso, "TankStripe", V(2.1, 0.3, 1.1), CF(0, 0.3, 0), rgb(255, 60, 150), FAB)
+	box(c.torso, "TankStripe", V(2.1, 0.18, 1.1), CF(0, 0.0, 0), rgb(0, 200, 235), FAB)
+	for _, a in ipairs(armsOf(c)) do
+		box(a, "Wristband", V(1.12, 0.22, 1.12), CF(0, -0.5, 0), rgb(0, 200, 235), FAB)
+	end
+	for _, l in ipairs(legsOf(c)) do
+		box(l, "Short", V(1.14, 0.8, 1.16), CF(0, 0.6, 0), yellow, SMO)
+		box(l, "Sock", V(1.1, 0.7, 1.1), CF(0, -0.35, 0), WHITE, FAB)
+		box(l, "SockStripe", V(1.14, 0.1, 1.14), CF(0, -0.15, 0), rgb(235, 40, 60), FAB)
+		box(l, "SockStripe", V(1.14, 0.1, 1.14), CF(0, -0.32, 0), rgb(40, 80, 210), FAB)
+		-- patins
+		box(l, "Skate", V(1.1, 0.4, 1.4), CF(0, -0.72, -0.1), rgb(250, 120, 190), LEA)
+		for _, z in ipairs({ -0.5, 0.35 }) do
+			for _, sx in ipairs({ -0.35, 0.35 }) do
+				local wh = box(l, "Wheel", V(0.3, 0.3, 0.3), CF(sx, -0.95, z - 0.05), rgb(0, 210, 235), SMO)
+				wh.Shape = Enum.PartType.Ball
+			end
+		end
+	end
+	hair(c, "curlybig", rgb(150, 90, 50))
+	headband(c)
+end
+
+O.romantique = function(c)
+	local blackv = rgb(25, 22, 28)
+	c.torso.Color = rgb(245, 240, 225)
+	box(c.torso, "RuffleShirt", V(2.08, 1.9, 1.08), CF(0, 0.02, 0), rgb(245, 240, 225), FAB)
+	box(c.torso, "Jabot", V(0.9, 1.0, 0.14), CF(0, 0.45, -0.58), rgb(255, 252, 240), FAB)
+	for i = 0, 3 do
+		box(c.torso, "Ruffle", V(0.8, 0.12, 0.2), CF(0, 0.85 - i * 0.22, -0.62), rgb(255, 252, 240), FAB)
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		box(c.torso, "Vest", V(0.62, 1.85, 1.12), CF(sx * 0.75, 0.02, 0), blackv, FAB)
+		for i = 0, 3 do
+			ball(c.torso, "VestButton", 0.1, CF(sx * 0.6, 0.7 - i * 0.4, -0.58), GOLD, MET)
+		end
+	end
+	for _, a in ipairs(armsOf(c)) do
+		a.Color = rgb(245, 240, 225)
+		box(a, "Sleeve", V(1.16, 1.5, 1.16), CF(0, 0.2, 0), rgb(245, 240, 225), FAB)
+		box(a, "CuffRuffle", V(1.32, 0.3, 1.32), CF(0, -0.42, 0), rgb(255, 252, 240), FAB)
+	end
+	belt(c, rgb(150, 50, 60), GOLD)
+	pants(c, blackv, 1.12)
+	for _, l in ipairs(legsOf(c)) do
+		box(l, "Boot", V(1.14, 0.9, 1.3), CF(0, -0.55, -0.05), blackv, LEA)
+		box(l, "BootCuff", V(1.3, 0.25, 1.3), CF(0, -0.15, 0), rgb(255, 252, 240), FAB)
+	end
+	hair(c, "bighair", rgb(30, 24, 30))
+	-- maquillage : bande bleue sur les yeux
+	box(c.head, "FacePaint", V(1.0, 0.16, 0.04), CF(0, 0.12, -0.64), rgb(70, 110, 220), SMO)
+end
+
+----------------------------------------------------------------------
+-- Entrée : GuestRig appelle ceci après avoir construit le corps R6
+-- ctx = { torso, head, rArm, lArm, rLeg, lLeg, skin }
+----------------------------------------------------------------------
+
+function Outfits.dress(ctx, name)
+	local fn = O[name]
+	if not fn then
+		warn("[Terminus] Tenue inconnue : " .. tostring(name))
+		return false
+	end
+	for _, limb in ipairs({ ctx.torso, ctx.rArm, ctx.lArm, ctx.rLeg, ctx.lLeg }) do
+		limb.Color = ctx.skin
+		limb.Material = SMO
+	end
+	fn(ctx)
+	return true
+end
+
+return Outfits
+]]></ProtectedString></Properties></Item><Item class="Folder" referent="RBX30"><Properties><string name="Name">Build</string></Properties><Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">BuildKit</string><ProtectedString name="Source">-- BuildKit (ModuleScript dans ServerScriptService &gt; Build)
 -- Petits outils pour construire l'hôtel : pièces, lumières, textes, tableaux, tapis à motifs.
 
 local Kit = {}
@@ -605,7 +1483,7 @@ function Kit.raisedPanels(parent, axis, fixed, from, to, y, height, dir, color, 
 	local length = to - from
 	local step = panelLen + gap
 	local count = math.floor((length - gap) / step)
-	if count < 1 then
+	if count &lt; 1 then
 		return
 	end
 	local used = count * step - gap
@@ -701,7 +1579,7 @@ function Kit.carpetTile(parent, name, center, side)
 end
 
 return Kit
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">BuildExterior</string><ProtectedString name="Source"><![CDATA[-- BuildExterior (ModuleScript dans ServerScriptService > Build)
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">BuildExterior</string><ProtectedString name="Source">-- BuildExterior (ModuleScript dans ServerScriptService &gt; Build)
 -- La rue, le trottoir, le grand escalier, la façade de l'hôtel, l'enseigne,
 -- les lampadaires et le point d'apparition des joueurs (en bas de l'escalier).
 
@@ -901,7 +1779,7 @@ function Exterior.build(hotel)
 end
 
 return Exterior
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">BuildLobby</string><ProtectedString name="Source"><![CDATA[-- BuildLobby (ModuleScript dans ServerScriptService > Build)
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">BuildLobby</string><ProtectedString name="Source">-- BuildLobby (ModuleScript dans ServerScriptService &gt; Build)
 -- Le hall d'entrée : boiseries sombres, plafond à poutres, tapis à motifs,
 -- fauteuils, horloge, tableaux, chariot à bagages, arche vers le couloir.
 
@@ -953,7 +1831,7 @@ end
 
 local function sconce(f, x, y, z)
 	Kit.part(f, "SconceBracket", Vector3.new(0.4, 1.2, 0.5), Vector3.new(x, y, z), C.Brass, Enum.Material.Metal)
-	local bulb = Kit.part(f, "SconceBulb", Vector3.new(0.6, 0.9, 0.6), Vector3.new(x + (x < 0 and 0.3 or -0.3), y + 0.8, z), C.Cream, Enum.Material.Neon)
+	local bulb = Kit.part(f, "SconceBulb", Vector3.new(0.6, 0.9, 0.6), Vector3.new(x + (x &lt; 0 and 0.3 or -0.3), y + 0.8, z), C.Cream, Enum.Material.Neon)
 	Kit.light(bulb, 12, 0.45, C.Warm)
 end
 
@@ -1066,7 +1944,7 @@ function Lobby.build(hotel)
 end
 
 return Lobby
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">BuildReception</string><ProtectedString name="Source"><![CDATA[-- BuildReception (ModuleScript dans ServerScriptService > Build)
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">BuildReception</string><ProtectedString name="Source">-- BuildReception (ModuleScript dans ServerScriptService &gt; Build)
 -- La réception, version agrandie et vieillie : grande salle en bois sculpté qui s'étend
 -- derrière le hall, colonnes, poutre à denticules, long comptoir orné, grand casier à clés,
 -- lampe de banquier, lustres en verre dépoli.
@@ -1184,7 +2062,7 @@ local function buildRack(f)
 		slot.BorderSizePixel = 0
 		slot.BackgroundColor3 = Color3.fromRGB(24, 17, 13)
 		slot.Parent = gui
-		if rng:NextNumber() < 0.4 then
+		if rng:NextNumber() &lt; 0.4 then
 			-- une clé en laiton accrochée dans la case
 			Kit.frame(slot, { Color = C.Brass, Position = UDim2.fromOffset(14, 9), Size = UDim2.fromOffset(9, 9), Round = true })
 			Kit.frame(slot, { Color = C.Brass, Position = UDim2.fromOffset(14, 20), Size = UDim2.fromOffset(3, 11) })
@@ -1269,7 +2147,7 @@ local function buildCounter(f)
 	for _, dx in ipairs({ -1.35, 1.35 }) do
 		Kit.cylinder(f, "LampShade", 0.8, 1.3, Vector3.new(lx + dx, TOP + 2.0, lz), Color3.fromRGB(24, 56, 40), Enum.Material.Glass)
 		local bulb = Kit.ball(f, "LampBulb", 0.5, Vector3.new(lx + dx, TOP + 1.75, lz), C.Cream, Enum.Material.Neon)
-		if dx > 0 then
+		if dx &gt; 0 then
 			Kit.light(bulb, 10, 0.8, C.Warm)
 		end
 	end
@@ -1310,7 +2188,7 @@ function Reception.build(hotel)
 end
 
 return Reception
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">BuildAmbience</string><ProtectedString name="Source"><![CDATA[-- BuildAmbience (ModuleScript dans ServerScriptService > Build)
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">BuildAmbience</string><ProtectedString name="Source">-- BuildAmbience (ModuleScript dans ServerScriptService &gt; Build)
 -- Petits détails vivants : poussière qui flotte dans le hall, pendule de l'horloge,
 -- enseigne et lustre qui grésillent, lampadaire défaillant.
 
@@ -1420,7 +2298,7 @@ function Ambience.start(hotel)
 end
 
 return Ambience
-]]></ProtectedString></Properties></Item></Item><Item class="Script" referent="RBX8"><Properties><string name="Name">HotelBuilder</string><ProtectedString name="Source"><![CDATA[-- HotelBuilder (Script dans ServerScriptService)
+</ProtectedString></Properties></Item></Item><Item class="Script" referent="RBX8"><Properties><string name="Name">HotelBuilder</string><ProtectedString name="Source">-- HotelBuilder (Script dans ServerScriptService)
 -- Construit l'hôtel au lancement en appelant les modules du dossier Build :
 -- extérieur (rue, escalier, façade), hall d'entrée, réception.
 
@@ -1480,7 +2358,7 @@ Reception.build(hotel)
 hotel.Parent = Workspace
 Ambience.start(hotel)
 print("[Terminus] Hôtel construit : extérieur, hall, réception, ambiance.")
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">RoomService</string><ProtectedString name="Source"><![CDATA[-- RoomService (ModuleScript dans ServerScriptService)
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">RoomService</string><ProtectedString name="Source">-- RoomService (ModuleScript dans ServerScriptService)
 -- Attribue les chambres automatiquement et les libère. Le serveur décide de tout.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -1532,7 +2410,7 @@ function RoomService.Release(roomId)
 end
 
 return RoomService
-]]></ProtectedString></Properties></Item><Item class="Script" referent="RBX10"><Properties><string name="Name">GuestService</string><ProtectedString name="Source"><![CDATA[-- GuestService (Script dans ServerScriptService)
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX10"><Properties><string name="Name">GuestService</string><ProtectedString name="Source"><![CDATA[-- GuestService (Script dans ServerScriptService)
 -- Fait arriver les clients à la réception, gère la touche E sur le comptoir,
 -- attribue la chambre (via RoomService) et envoie le client vers l'arche des chambres.
 -- Les clients parlent (bulles), font des gestes (GuestAnimator) et s'impatientent.
@@ -1614,6 +2492,10 @@ local function spawnGuest(data)
 	local model = GuestRig.build(data)
 	model:PivotTo(CFrame.new(L.Entrance))
 	model.Parent = Workspace
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.WalkSpeed = G.WalkSpeed
+	end
 	pcall(function()
 		model.PrimaryPart:SetNetworkOwner(nil)
 	end)
@@ -1642,11 +2524,32 @@ local function walkTo(model, target)
 	return false
 end
 
--- Fait marcher le client par plusieurs points successifs
+-- Fait marcher le client par plusieurs points successifs, sans s'arrêter aux points
+-- intermédiaires (marche continue et fluide) ; il ne s'arrête qu'au dernier point.
 local function walkPath(model, points)
-	for _, p in ipairs(points) do
-		if not walkTo(model, p) then
-			return false
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	local root = model.PrimaryPart
+	if not humanoid or not root then
+		return false
+	end
+	for i, p in ipairs(points) do
+		if i == #points then
+			if not walkTo(model, p) then
+				return false
+			end
+		else
+			local t0 = os.clock()
+			while root.Parent and os.clock() - t0 < 12 do
+				humanoid:MoveTo(p)
+				local dx, dz = root.Position.X - p.X, root.Position.Z - p.Z
+				if math.sqrt(dx * dx + dz * dz) < 3.5 then
+					break
+				end
+				task.wait(0.1)
+			end
+			if not root.Parent then
+				return false
+			end
 		end
 	end
 	return true
@@ -1670,6 +2573,11 @@ local function fadeAndDestroy(model)
 		local gui = model:FindFirstChild(name, true)
 		if gui then
 			gui:Destroy()
+		end
+	end
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("SurfaceGui") then
+			d:Destroy()
 		end
 	end
 	for _, d in ipairs(model:GetDescendants()) do
@@ -1808,7 +2716,7 @@ while true do
 	end
 	task.wait(rng:NextNumber(G.DelayBetween[1], G.DelayBetween[2]))
 end
-]]></ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX14"><Properties><string name="Name">StarterPlayer</string><token name="CameraMode">1</token></Properties><Item class="StarterPlayerScripts" referent="RBX13"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX32"><Properties><string name="Name">GuestAnimator</string><ProtectedString name="Source"><![CDATA[-- GuestAnimator (LocalScript dans StarterPlayer > StarterPlayerScripts)
+]]></ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX14"><Properties><string name="Name">StarterPlayer</string><token name="CameraMode">1</token></Properties><Item class="StarterPlayerScripts" referent="RBX13"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX32"><Properties><string name="Name">GuestAnimator</string><ProtectedString name="Source">-- GuestAnimator (LocalScript dans StarterPlayer &gt; StarterPlayerScripts)
 -- Anime tous les clients (tag "Guest") côté joueur : marche avec balancement des bras et des
 -- jambes, respiration, poids qui bascule, regard qui suit le joueur, pied qui tape quand ils
 -- s'impatientent, et les gestes envoyés par le serveur (attribut Action).
@@ -1871,7 +2779,7 @@ local function animate(model, r, dt, now)
 	local dx, dz = pos.X - r.lastPos.X, pos.Z - r.lastPos.Z
 	r.lastPos = pos
 	local measured = math.sqrt(dx * dx + dz * dz) / math.max(dt, 1 / 240)
-	if measured > 40 then
+	if measured &gt; 40 then
 		measured = 0 -- téléportation
 	end
 	local vel = root.AssemblyLinearVelocity
@@ -1926,7 +2834,7 @@ local function animate(model, r, dt, now)
 		local lp = root.CFrame:PointToObjectSpace(playerHead.Position)
 		local horiz = math.sqrt(lp.X * lp.X + lp.Z * lp.Z)
 		local raw = math.atan2(-lp.X, -lp.Z)
-		if horiz < 40 and horiz > 0.5 and math.abs(raw) < 1.9 then
+		if horiz &lt; 40 and horiz &gt; 0.5 and math.abs(raw) &lt; 1.9 then
 			lookYaw = math.clamp(raw, -1.1, 1.1)
 			lookPitch = math.clamp(-math.atan2(lp.Y - 1.5, horiz), -0.4, 0.4)
 			lookWeight = 1
@@ -1942,17 +2850,17 @@ local function animate(model, r, dt, now)
 
 	-- Gestes
 	local w = r.w
-	if w.Wave > 0.001 then
+	if w.Wave &gt; 0.001 then
 		rs = rs:Lerp(CFrame.Angles(-(2.3 + 0.35 * math.sin(now * 11)), 0, 0), w.Wave)
 	end
-	if w.Receive > 0.001 then
+	if w.Receive &gt; 0.001 then
 		ls = ls:Lerp(CFrame.Angles(0, 0, -1.45), w.Receive)
 		lean += 0.08 * w.Receive
 	end
-	if w.Nod > 0.001 then
+	if w.Nod &gt; 0.001 then
 		neckPitch += w.Nod * 0.32 * math.abs(math.sin(at * 6))
 	end
-	if w.Angry > 0.001 then
+	if w.Angry &gt; 0.001 then
 		local raise = 0.9 + 0.15 * math.sin(now * 14)
 		rs = rs:Lerp(CFrame.Angles(-raise, 0, 0.2), w.Angry)
 		ls = ls:Lerp(CFrame.Angles(-raise, 0, -0.2), w.Angry)
@@ -1984,7 +2892,7 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 end)
-]]></ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX12"><Properties><string name="Name">ReceptionNotice</string><ProtectedString name="Source"><![CDATA[-- ReceptionNotice (LocalScript dans StarterPlayer > StarterPlayerScripts)
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX12"><Properties><string name="Name">ReceptionNotice</string><ProtectedString name="Source">-- ReceptionNotice (LocalScript dans StarterPlayer &gt; StarterPlayerScripts)
 -- Affiche les messages de la réception (nouveau client, chambre attribuée)
 -- et le bandeau VHS « PLAY » avec la date.
 
@@ -2056,4 +2964,4 @@ notice.OnClientEvent:Connect(function(text)
 		end
 	end)
 end)
-]]></ProtectedString></Properties></Item></Item></Item></roblox>
+</ProtectedString></Properties></Item></Item></Item></roblox>
