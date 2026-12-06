@@ -1,0 +1,644 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><Meta name="ExplicitAutoJoints">true</Meta><Item class="Workspace" referent="RBX0"><Properties><string name="Name">Workspace</string></Properties></Item><Item class="Lighting" referent="RBX1"><Properties><string name="Name">Lighting</string></Properties></Item><Item class="ReplicatedStorage" referent="RBX7"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[-- Config (ModuleScript dans ReplicatedStorage)
+-- Tous les réglages du jeu au même endroit. Modifie ici, pas dans les autres scripts.
+
+local Config = {}
+
+Config.GameName = "TERMINUS 1987"
+Config.DateText = "14 OCT 1987"
+Config.StartClock = "22:00"
+
+-- Clients (Étape 1 : un seul client à la fois à la réception)
+Config.Guests = {
+	FirstDelay = 4,          -- secondes avant le premier client
+	DelayBetween = { 6, 12 },-- pause entre deux clients (min, max)
+	Patience = 45,           -- le client repart s'il attend plus longtemps
+	WalkSpeed = 10,
+	StayTime = { 40, 70 },   -- durée avant que la chambre se libère (min, max)
+}
+
+-- Dimensions de l'hôtel (en studs)
+Config.Layout = {
+	HallHalfX = 70,
+	HallHalfZ = 41,
+	WallHeight = 14,
+	Entrance = Vector3.new(-84, 3, 7),  -- là où les clients apparaissent
+	WaitSpot = Vector3.new(0, 3, 7),    -- devant le comptoir
+	Lane = 10,                          -- couloir de passage à côté du comptoir
+}
+
+return Config
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX5"><Properties><string name="Name">RoomData</string><ProtectedString name="Source"><![CDATA[-- RoomData (ModuleScript dans ReplicatedStorage)
+-- Les 10 chambres : 001 à 005 au nord, 006 à 010 au sud.
+
+local RoomData = {}
+
+local columns = { -48, -24, 0, 24, 48 }
+
+RoomData.Rooms = {}
+
+for i = 1, 10 do
+	local north = i <= 5
+	local col = north and i or (i - 5)
+	RoomData.Rooms[i] = {
+		Id = i,
+		Number = string.format("%03d", i),
+		Side = north and "North" or "South",
+		X = columns[col],
+	}
+end
+
+-- Position Z de la porte de la chambre
+function RoomData.DoorZ(room)
+	return room.Side == "North" and -20 or 20
+end
+
+-- Point devant la porte où le client s'arrête
+function RoomData.FrontPoint(room)
+	return Vector3.new(room.X, 3, room.Side == "North" and -17.5 or 17.5)
+end
+
+return RoomData
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">GuestData</string><ProtectedString name="Source"><![CDATA[-- GuestData (ModuleScript dans ReplicatedStorage)
+-- Les clients humains. Étape 1 : 8 clients, on en ajoutera jusqu'à 20+.
+
+local GuestData = {}
+
+local function guest(id, name, shirt, pants, skin)
+	return { Id = id, Name = name, Shirt = shirt, Pants = pants, Skin = skin }
+end
+
+GuestData.Guests = {
+	guest(1, "M. Armand", Color3.fromRGB(120, 60, 50), Color3.fromRGB(40, 40, 55), Color3.fromRGB(224, 172, 139)),
+	guest(2, "Mme Lefèvre", Color3.fromRGB(70, 90, 120), Color3.fromRGB(60, 50, 50), Color3.fromRGB(240, 190, 160)),
+	guest(3, "M. Dubois", Color3.fromRGB(90, 110, 70), Color3.fromRGB(50, 45, 40), Color3.fromRGB(200, 150, 120)),
+	guest(4, "Mlle Castel", Color3.fromRGB(150, 110, 60), Color3.fromRGB(35, 35, 45), Color3.fromRGB(235, 185, 150)),
+	guest(5, "M. Okafor", Color3.fromRGB(60, 60, 90), Color3.fromRGB(30, 30, 35), Color3.fromRGB(120, 80, 60)),
+	guest(6, "Mme Ivanova", Color3.fromRGB(130, 50, 80), Color3.fromRGB(45, 40, 50), Color3.fromRGB(245, 205, 180)),
+	guest(7, "M. Tanaka", Color3.fromRGB(80, 80, 80), Color3.fromRGB(35, 40, 55), Color3.fromRGB(225, 180, 140)),
+	guest(8, "Mme Moreau", Color3.fromRGB(160, 150, 90), Color3.fromRGB(60, 55, 45), Color3.fromRGB(215, 165, 130)),
+}
+
+return GuestData
+]]></ProtectedString></Properties></Item><Item class="Folder" referent="RBX3"><Properties><string name="Name">Remotes</string></Properties><Item class="RemoteEvent" referent="RBX2"><Properties><string name="Name">ReceptionNotice</string></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX11"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX8"><Properties><string name="Name">HotelBuilder</string><ProtectedString name="Source"><![CDATA[-- HotelBuilder (Script dans ServerScriptService)
+-- Construit l'hôtel au lancement : sol, murs, plafond, comptoir de réception,
+-- 10 chambres numérotées, lumières. Aucun objet à placer à la main.
+
+local Workspace = game:GetService("Workspace")
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local RoomData = require(ReplicatedStorage:WaitForChild("RoomData"))
+
+local L = Config.Layout
+local H = L.WallHeight
+local hx, hz = L.HallHalfX, L.HallHalfZ
+
+local old = Workspace:FindFirstChild("Hotel")
+if old then
+	old:Destroy()
+end
+
+local hotel = Instance.new("Folder")
+hotel.Name = "Hotel"
+
+-- Ambiance sombre
+Lighting.ClockTime = 0
+Lighting.Brightness = 0.4
+Lighting.Ambient = Color3.fromRGB(45, 40, 55)
+Lighting.OutdoorAmbient = Color3.fromRGB(30, 30, 45)
+Lighting.FogColor = Color3.fromRGB(10, 10, 16)
+Lighting.FogStart = 60
+Lighting.FogEnd = 220
+
+local function makePart(name, size, position, color, material, parent)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.Position = position
+	p.Anchored = true
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent or hotel
+	return p
+end
+
+local function addLabel(part, guiName, face, text, textColor, pixelsPerStud)
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = guiName
+	gui.Face = face
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = pixelsPerStud or 50
+	gui.Parent = part
+
+	local label = Instance.new("TextLabel")
+	label.Name = "Text"
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.Code
+	label.Text = text
+	label.TextColor3 = textColor
+	label.TextScaled = true
+	label.Parent = gui
+	return label
+end
+
+local WALL = Color3.fromRGB(92, 78, 70)
+local DARK = Color3.fromRGB(35, 30, 32)
+
+-- Sol (moquette) et plafond
+makePart("Floor", Vector3.new(162, 1, hz * 2 + 2), Vector3.new(-9, -0.5, 0), Color3.fromRGB(90, 40, 40), Enum.Material.Fabric)
+makePart("Ceiling", Vector3.new(hx * 2 + 2, 1, hz * 2 + 2), Vector3.new(0, H + 0.5, 0), DARK)
+
+-- Murs
+makePart("NorthWall", Vector3.new(hx * 2 + 2, H, 2), Vector3.new(0, H / 2, -(hz)), WALL)
+makePart("SouthWall", Vector3.new(hx * 2 + 2, H, 2), Vector3.new(0, H / 2, hz), WALL)
+makePart("EastWall", Vector3.new(2, H, hz * 2 + 2), Vector3.new(hx, H / 2, 0), WALL)
+
+-- Mur ouest avec l'entrée (trou de 8 studs de large, 10 de haut)
+local gapC, gapH = L.Entrance.Z, 4
+local aMin, aMax = -(hz + 1), gapC - gapH
+local bMin, bMax = gapC + gapH, hz + 1
+makePart("WestWallA", Vector3.new(2, H, aMax - aMin), Vector3.new(-hx, H / 2, (aMin + aMax) / 2), WALL)
+makePart("WestWallB", Vector3.new(2, H, bMax - bMin), Vector3.new(-hx, H / 2, (bMin + bMax) / 2), WALL)
+makePart("EntranceLintel", Vector3.new(2, H - 10, gapH * 2), Vector3.new(-hx, 10 + (H - 10) / 2, gapC), WALL)
+
+-- Lampe de l'entrée (extérieur)
+makePart("EntrancePole", Vector3.new(0.6, 10, 0.6), Vector3.new(-78, 5, 2), DARK)
+local outdoor = makePart("EntranceLamp", Vector3.new(1.4, 1.4, 1.4), Vector3.new(-78, 10.5, 2), Color3.fromRGB(255, 214, 150), Enum.Material.Neon)
+local outdoorLight = Instance.new("PointLight")
+outdoorLight.Range = 26
+outdoorLight.Brightness = 1
+outdoorLight.Color = Color3.fromRGB(255, 200, 130)
+outdoorLight.Parent = outdoor
+
+-- Lumières du hall (6 seulement, pour rester léger sur téléphone)
+for _, x in ipairs({ -45, 0, 45 }) do
+	for _, z in ipairs({ -10, 10 }) do
+		local lamp = makePart("Lamp", Vector3.new(8, 0.3, 1.2), Vector3.new(x, H - 0.2, z), Color3.fromRGB(255, 214, 150), Enum.Material.Neon)
+		local light = Instance.new("PointLight")
+		light.Range = 22
+		light.Brightness = 0.8
+		light.Color = Color3.fromRGB(255, 205, 140)
+		light.Parent = lamp
+	end
+end
+
+-- Réception
+local reception = Instance.new("Folder")
+reception.Name = "Reception"
+reception.Parent = hotel
+
+local counter = makePart("Counter", Vector3.new(14, 4, 3), Vector3.new(0, 2, 0), Color3.fromRGB(110, 70, 40), Enum.Material.Wood, reception)
+
+local prompt = Instance.new("ProximityPrompt")
+prompt.Name = "RoomPrompt"
+prompt.ObjectText = "Réception"
+prompt.ActionText = "Donner une chambre"
+prompt.KeyboardKeyCode = Enum.KeyCode.E
+prompt.HoldDuration = 0
+prompt.MaxActivationDistance = 14
+prompt.RequiresLineOfSight = false
+prompt.Enabled = false
+prompt.Parent = counter
+
+-- Écran du registre (visible côté employé, derrière le comptoir)
+local screen = makePart("RegistryScreen", Vector3.new(6, 3, 0.3), Vector3.new(-3.5, 5.5, -0.8), Color3.fromRGB(12, 14, 12), Enum.Material.SmoothPlastic, reception)
+local screenLabel = addLabel(screen, "RegistryGui", Enum.NormalId.Front, "REGISTRE", Color3.fromRGB(120, 255, 140), 100)
+screenLabel.TextScaled = false
+screenLabel.TextSize = 22
+screenLabel.TextXAlignment = Enum.TextXAlignment.Left
+screenLabel.TextYAlignment = Enum.TextYAlignment.Top
+
+-- Enseigne sur le mur est
+local sign = makePart("Sign", Vector3.new(0.4, 5, 36), Vector3.new(hx - 1.2, 9, 0), Color3.fromRGB(20, 8, 8), Enum.Material.SmoothPlastic, reception)
+addLabel(sign, "SignGui", Enum.NormalId.Left, Config.GameName .. " - HÔTEL", Color3.fromRGB(255, 70, 70), 40)
+
+-- Point d'apparition des joueurs : derrière le comptoir, face aux clients
+local spawn = Instance.new("SpawnLocation")
+spawn.Name = "SpawnLocation"
+spawn.Size = Vector3.new(6, 1, 6)
+spawn.CFrame = CFrame.new(0, 0.5, -7) * CFrame.Angles(0, math.pi, 0)
+spawn.Anchored = true
+spawn.Neutral = true
+spawn.CanCollide = false
+spawn.Transparency = 1
+spawn.Parent = hotel
+
+-- Les 10 chambres
+local rooms = Instance.new("Folder")
+rooms.Name = "Rooms"
+rooms.Parent = hotel
+
+for _, room in ipairs(RoomData.Rooms) do
+	local north = room.Side == "North"
+	local zCenter = north and -30 or 30
+	local doorZ = RoomData.DoorZ(room)
+	local doorOffset = north and 0.2 or -0.2
+
+	makePart("Room" .. room.Number, Vector3.new(20, H, 20), Vector3.new(room.X, H / 2, zCenter), Color3.fromRGB(78, 88, 70), Enum.Material.SmoothPlastic, rooms)
+
+	local door = makePart("Door" .. room.Number, Vector3.new(6, 9, 0.4), Vector3.new(room.X, 4.5, doorZ + doorOffset), Color3.fromRGB(60, 38, 28), Enum.Material.Wood, rooms)
+	local face = north and Enum.NormalId.Back or Enum.NormalId.Front
+	local label = addLabel(door, "NumberGui", face, room.Number, Color3.fromRGB(240, 220, 160), 50)
+	label.Size = UDim2.fromScale(1, 0.22)
+	label.Position = UDim2.fromScale(0, 0.1)
+end
+
+hotel.Parent = Workspace
+print("[Terminus] Hôtel construit : 10 chambres.")
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">RoomService</string><ProtectedString name="Source"><![CDATA[-- RoomService (ModuleScript dans ServerScriptService)
+-- Attribue les chambres automatiquement et les libère. Le serveur décide de tout.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RoomData = require(ReplicatedStorage:WaitForChild("RoomData"))
+
+local RoomService = {}
+
+local occupants = {} -- [roomId] = données du client
+local changed = Instance.new("BindableEvent")
+
+RoomService.Changed = changed.Event
+
+function RoomService.GetOccupant(roomId)
+	return occupants[roomId]
+end
+
+function RoomService.FreeCount()
+	local count = 0
+	for _, room in ipairs(RoomData.Rooms) do
+		if not occupants[room.Id] then
+			count += 1
+		end
+	end
+	return count
+end
+
+-- Donne une chambre libre au hasard. Renvoie la chambre, ou nil si l'hôtel est plein.
+function RoomService.Assign(guestData)
+	local free = {}
+	for _, room in ipairs(RoomData.Rooms) do
+		if not occupants[room.Id] then
+			table.insert(free, room)
+		end
+	end
+	if #free == 0 then
+		return nil
+	end
+	local room = free[math.random(1, #free)]
+	occupants[room.Id] = guestData
+	changed:Fire()
+	return room
+end
+
+function RoomService.Release(roomId)
+	if occupants[roomId] then
+		occupants[roomId] = nil
+		changed:Fire()
+	end
+end
+
+return RoomService
+]]></ProtectedString></Properties></Item><Item class="Script" referent="RBX10"><Properties><string name="Name">GuestService</string><ProtectedString name="Source"><![CDATA[-- GuestService (Script dans ServerScriptService)
+-- Fait arriver les clients à la réception, gère la touche E sur le comptoir,
+-- attribue la chambre (via RoomService) et envoie le client dans sa chambre.
+-- Étape 1 : tous les clients sont humains, un seul à la fois au comptoir.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local RoomData = require(ReplicatedStorage:WaitForChild("RoomData"))
+local GuestData = require(ReplicatedStorage:WaitForChild("GuestData"))
+local RoomService = require(ServerScriptService:WaitForChild("RoomService"))
+
+local notice = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ReceptionNotice")
+
+local hotel = Workspace:WaitForChild("Hotel")
+local reception = hotel:WaitForChild("Reception")
+local prompt = reception:WaitForChild("Counter"):WaitForChild("RoomPrompt")
+local screenLabel = reception:WaitForChild("RegistryScreen"):WaitForChild("RegistryGui"):WaitForChild("Text")
+
+local G = Config.Guests
+local L = Config.Layout
+local rng = Random.new()
+
+local currentGuest = nil -- { Data, Model, State, Room }  State : Arriving / Waiting / Assigned / Left
+local lastGuestId = nil
+
+----------------------------------------------------------------------
+-- Affichage : écran du registre et bouton de la réception
+----------------------------------------------------------------------
+
+local function refreshScreen()
+	local lines = { "REGISTRE  " .. Config.DateText }
+	for _, room in ipairs(RoomData.Rooms) do
+		local occupant = RoomService.GetOccupant(room.Id)
+		table.insert(lines, room.Number .. "  " .. (occupant and occupant.Name or "LIBRE"))
+	end
+	screenLabel.Text = table.concat(lines, "\n")
+end
+
+local function refreshPrompt()
+	if currentGuest and currentGuest.State == "Waiting" and RoomService.FreeCount() > 0 then
+		prompt.ActionText = "Donner une chambre à " .. currentGuest.Data.Name
+		prompt.Enabled = true
+	else
+		prompt.Enabled = false
+	end
+end
+
+RoomService.Changed:Connect(function()
+	refreshScreen()
+	refreshPrompt()
+end)
+
+----------------------------------------------------------------------
+-- Création et déplacement des clients
+----------------------------------------------------------------------
+
+local function newPart(model, name, size, offset, color)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.Color = color
+	p.Material = Enum.Material.SmoothPlastic
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.CanCollide = false
+	p.Massless = true
+	p.CFrame = CFrame.new(offset)
+	p.Parent = model
+	return p
+end
+
+local function weld(a, b)
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = a
+	w.Part1 = b
+	w.Parent = a
+end
+
+-- Petit personnage en blocs, avec un Humanoid pour pouvoir marcher
+local function buildGuestModel(data)
+	local model = Instance.new("Model")
+	model.Name = "Guest_" .. data.Name
+
+	local root = newPart(model, "HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.new(0, 0, 0), data.Shirt)
+	root.CanCollide = true
+	root.Massless = false
+	model.PrimaryPart = root
+
+	local head = newPart(model, "Head", Vector3.new(1.2, 1.2, 1.2), Vector3.new(0, 1.6, 0), data.Skin)
+	local leftArm = newPart(model, "LeftArm", Vector3.new(1, 2, 1), Vector3.new(-1.5, 0, 0), data.Shirt)
+	local rightArm = newPart(model, "RightArm", Vector3.new(1, 2, 1), Vector3.new(1.5, 0, 0), data.Shirt)
+	local leftLeg = newPart(model, "LeftLeg", Vector3.new(1, 2, 1), Vector3.new(-0.5, -2, 0), data.Pants)
+	local rightLeg = newPart(model, "RightLeg", Vector3.new(1, 2, 1), Vector3.new(0.5, -2, 0), data.Pants)
+
+	for _, part in ipairs({ head, leftArm, rightArm, leftLeg, rightLeg }) do
+		weld(root, part)
+	end
+
+	local humanoid = Instance.new("Humanoid")
+	humanoid.RigType = Enum.HumanoidRigType.R15
+	humanoid.HipHeight = 2
+	humanoid.WalkSpeed = G.WalkSpeed
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	humanoid.Parent = model
+
+	-- Nom au-dessus de la tête
+	local tag = Instance.new("BillboardGui")
+	tag.Name = "NameTag"
+	tag.Size = UDim2.fromOffset(160, 28)
+	tag.StudsOffset = Vector3.new(0, 1.8, 0)
+	tag.MaxDistance = 45
+	tag.Adornee = head
+	tag.Parent = head
+
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.Font = Enum.Font.Code
+	text.TextSize = 18
+	text.TextColor3 = Color3.fromRGB(235, 235, 235)
+	text.TextStrokeTransparency = 0.3
+	text.Text = data.Name
+	text.Parent = tag
+
+	model:PivotTo(CFrame.new(L.Entrance))
+	model.Parent = Workspace
+	pcall(function()
+		root:SetNetworkOwner(nil)
+	end)
+
+	return model
+end
+
+-- Fait marcher le client jusqu'à un point (quelques essais si besoin)
+local function walkTo(model, target)
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	local root = model.PrimaryPart
+	if not humanoid or not root then
+		return false
+	end
+	for _ = 1, 8 do
+		humanoid:MoveTo(target)
+		humanoid.MoveToFinished:Wait()
+		if not root.Parent then
+			return false
+		end
+		local dx = root.Position.X - target.X
+		local dz = root.Position.Z - target.Z
+		if math.sqrt(dx * dx + dz * dz) < 3 then
+			return true
+		end
+	end
+	return false
+end
+
+local function fadeAndDestroy(model)
+	local tag = model:FindFirstChild("NameTag", true)
+	if tag then
+		tag:Destroy()
+	end
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			TweenService:Create(d, TweenInfo.new(0.8), { Transparency = 1 }):Play()
+		end
+	end
+	task.wait(0.9)
+	model:Destroy()
+end
+
+local function pickGuest()
+	local list = GuestData.Guests
+	local data
+	repeat
+		data = list[rng:NextInteger(1, #list)]
+	until data.Id ~= lastGuestId or #list == 1
+	lastGuestId = data.Id
+	return data
+end
+
+----------------------------------------------------------------------
+-- Le joueur appuie sur E au comptoir
+----------------------------------------------------------------------
+
+prompt.Triggered:Connect(function(player)
+	local guest = currentGuest
+	if not guest or guest.State ~= "Waiting" then
+		return
+	end
+
+	local room = RoomService.Assign(guest.Data)
+	if not room then
+		notice:FireClient(player, "Hôtel complet.")
+		return
+	end
+
+	guest.State = "Assigned"
+	guest.Room = room
+	prompt.Enabled = false
+	notice:FireAllClients(guest.Data.Name .. " : chambre " .. room.Number)
+
+	-- La chambre se libère toute seule après un moment
+	task.delay(rng:NextNumber(G.StayTime[1], G.StayTime[2]), function()
+		RoomService.Release(room.Id)
+	end)
+end)
+
+----------------------------------------------------------------------
+-- Vie d'un client : arrive, attend, reçoit une chambre (ou repart)
+----------------------------------------------------------------------
+
+local function runGuest()
+	local data = pickGuest()
+	local model = buildGuestModel(data)
+	local guest = { Data = data, Model = model, State = "Arriving" }
+	currentGuest = guest
+
+	walkTo(model, L.WaitSpot)
+	guest.State = "Waiting"
+
+	local full = RoomService.FreeCount() == 0
+	notice:FireAllClients("Nouveau client : " .. data.Name .. (full and " (hôtel complet)" or ""))
+	refreshPrompt()
+
+	local waited = 0
+	while guest.State == "Waiting" and waited < G.Patience do
+		task.wait(0.25)
+		waited += 0.25
+	end
+
+	if guest.State == "Waiting" then
+		guest.State = "Left"
+		refreshPrompt()
+		notice:FireAllClients(data.Name .. " se lasse d'attendre et repart.")
+		walkTo(model, L.Entrance)
+	else
+		-- Il va jusqu'à la porte de sa chambre en contournant le comptoir
+		local room = guest.Room
+		local sign = room.X >= 0 and 1 or -1
+		local front = RoomData.FrontPoint(room)
+		walkTo(model, Vector3.new(sign * L.Lane, 3, L.WaitSpot.Z))
+		walkTo(model, Vector3.new(sign * L.Lane, 3, front.Z))
+		walkTo(model, front)
+	end
+
+	fadeAndDestroy(model)
+	if currentGuest == guest then
+		currentGuest = nil
+	end
+	refreshPrompt()
+end
+
+refreshScreen()
+refreshPrompt()
+task.wait(G.FirstDelay)
+
+while true do
+	local ok, err = pcall(runGuest)
+	if not ok then
+		warn("[Terminus] Erreur client : " .. tostring(err))
+		currentGuest = nil
+		refreshPrompt()
+	end
+	task.wait(rng:NextNumber(G.DelayBetween[1], G.DelayBetween[2]))
+end
+]]></ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX14"><Properties><string name="Name">StarterPlayer</string><token name="CameraMode">1</token></Properties><Item class="StarterPlayerScripts" referent="RBX13"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX12"><Properties><string name="Name">ReceptionNotice</string><ProtectedString name="Source"><![CDATA[-- ReceptionNotice (LocalScript dans StarterPlayer > StarterPlayerScripts)
+-- Affiche les messages de la réception (nouveau client, chambre attribuée)
+-- et le bandeau VHS « PLAY » avec la date.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local notice = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ReceptionNotice")
+local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "ReceptionHUD"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.Parent = playerGui
+
+local function makeLabel(name, size, position, anchor)
+	local label = Instance.new("TextLabel")
+	label.Name = name
+	label.Size = size
+	label.Position = position
+	label.AnchorPoint = anchor or Vector2.new(0, 0)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.Code
+	label.TextSize = 22
+	label.TextColor3 = Color3.fromRGB(240, 240, 240)
+	label.TextStrokeTransparency = 0.2
+	label.Parent = gui
+	return label
+end
+
+-- Bandeau VHS en bas à gauche
+local vhs = makeLabel("Vhs", UDim2.fromOffset(340, 30), UDim2.new(0, 18, 1, -48))
+vhs.TextXAlignment = Enum.TextXAlignment.Left
+vhs.Text = "PLAY  " .. Config.DateText .. "  " .. Config.StartClock
+
+-- REC clignotant en haut à droite
+local rec = makeLabel("Rec", UDim2.fromOffset(120, 30), UDim2.new(1, -18, 0, 18), Vector2.new(1, 0))
+rec.TextXAlignment = Enum.TextXAlignment.Right
+rec.TextColor3 = Color3.fromRGB(255, 70, 70)
+rec.Text = "REC"
+task.spawn(function()
+	while true do
+		rec.Visible = not rec.Visible
+		task.wait(0.8)
+	end
+end)
+
+-- Message de la réception en haut au centre
+local toast = makeLabel("Toast", UDim2.fromOffset(520, 44), UDim2.new(0.5, 0, 0, 60), Vector2.new(0.5, 0))
+toast.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+toast.BackgroundTransparency = 1
+toast.TextTransparency = 1
+toast.TextSize = 24
+
+local token = 0
+
+notice.OnClientEvent:Connect(function(text)
+	token += 1
+	local mine = token
+	toast.Text = text
+	toast.TextTransparency = 0
+	toast.BackgroundTransparency = 0.45
+	task.delay(4, function()
+		if token == mine then
+			local info = TweenInfo.new(0.6)
+			TweenService:Create(toast, info, { TextTransparency = 1, BackgroundTransparency = 1 }):Play()
+		end
+	end)
+end)
+]]></ProtectedString></Properties></Item></Item></Item></roblox>
