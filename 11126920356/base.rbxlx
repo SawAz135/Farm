@@ -1,4 +1,4 @@
-<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><Meta name="ExplicitAutoJoints">true</Meta><Item class="Workspace" referent="RBX0"><Properties><string name="Name">Workspace</string></Properties></Item><Item class="Lighting" referent="RBX1"><Properties><string name="Name">Lighting</string></Properties></Item><Item class="ReplicatedStorage" referent="RBX7"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Config</string><ProtectedString name="Source">-- Config (ModuleScript dans ReplicatedStorage)
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><Meta name="ExplicitAutoJoints">true</Meta><Item class="Workspace" referent="RBX0"><Properties><string name="Name">Workspace</string></Properties></Item><Item class="Lighting" referent="RBX1"><Properties><string name="Name">Lighting</string></Properties></Item><Item class="ReplicatedStorage" referent="RBX7"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[-- Config (ModuleScript dans ReplicatedStorage)
 -- Tous les réglages du jeu au même endroit. Modifie ici, pas dans les autres scripts.
 
 local Config = {}
@@ -23,12 +23,12 @@ Config.Layout = {
 	FloorHeight = FH,
 	Entrance = Vector3.new(0, 3, -72),       -- trottoir, au pied du grand escalier (les clients apparaissent ici)
 	Door = Vector3.new(0, FH + 3, -34),      -- juste derrière la porte d'entrée, dans le hall
-	WaitSpot = Vector3.new(-16, FH + 3, -10.5), -- devant le comptoir de la réception
+	WaitSpot = Vector3.new(-16, FH + 3, -12.5), -- devant le comptoir de la réception
 	ArchPoint = Vector3.new(0, FH + 3, -9),  -- devant l'arche vers le couloir des chambres
 }
 
 return Config
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX5"><Properties><string name="Name">RoomData</string><ProtectedString name="Source">-- RoomData (ModuleScript dans ReplicatedStorage)
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX5"><Properties><string name="Name">RoomData</string><ProtectedString name="Source">-- RoomData (ModuleScript dans ReplicatedStorage)
 -- Les 10 chambres : 001 à 005 au nord, 006 à 010 au sud.
 
 local RoomData = {}
@@ -59,7 +59,7 @@ function RoomData.FrontPoint(room)
 end
 
 return RoomData
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">GuestData</string><ProtectedString name="Source"><![CDATA[-- GuestData (ModuleScript dans ReplicatedStorage)
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">GuestData</string><ProtectedString name="Source">-- GuestData (ModuleScript dans ReplicatedStorage)
 -- Les 20 clients années 80. Chaque client a une tenue complète (Outfit) construite par
 -- GuestOutfits (dans ServerScriptService). Les 10 premiers copient l'image de référence ;
 -- les 10 suivants sont inventés dans le même style R6.
@@ -115,7 +115,7 @@ GuestData.Guests[17].Style.Bag = "handbag"
 GuestData.Guests[17].Style.BagColor = Color3.fromRGB(255, 120, 190)
 
 return GuestData
-]]></ProtectedString></Properties></Item><Item class="Folder" referent="RBX3"><Properties><string name="Name">Remotes</string></Properties><Item class="RemoteEvent" referent="RBX2"><Properties><string name="Name">ReceptionNotice</string></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX11"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="ModuleScript" referent="RBX31"><Properties><string name="Name">GuestRig</string><ProtectedString name="Source"><![CDATA[-- GuestRig (ModuleScript dans ServerScriptService)
+</ProtectedString></Properties></Item><Item class="Folder" referent="RBX3"><Properties><string name="Name">Remotes</string></Properties><Item class="RemoteEvent" referent="RBX2"><Properties><string name="Name">ReceptionNotice</string></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX11"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="ModuleScript" referent="RBX31"><Properties><string name="Name">GuestRig</string><ProtectedString name="Source">-- GuestRig (ModuleScript dans ServerScriptService)
 -- Fabrique les clients : vrai personnage R6 (Motor6D) habillé selon GuestData.Style,
 -- avec nom, bulle de dialogue et clé. L'animation (marche, respiration, regard, gestes)
 -- est jouée côté joueur par le LocalScript GuestAnimator, à partir des attributs du modèle :
@@ -398,7 +398,7 @@ function GuestRig.build(data)
 	text.Parent = tag
 
 	local scale = st.Scale or 1
-	if math.abs(scale - 1) > 0.01 then
+	if math.abs(scale - 1) &gt; 0.01 then
 		model:ScaleTo(scale)
 	end
 
@@ -470,7 +470,7 @@ function GuestRig.showKey(model)
 end
 
 return GuestRig
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX900"><Properties><string name="Name">GuestOutfits</string><ProtectedString name="Source"><![CDATA[-- GuestOutfits (ModuleScript dans ServerScriptService)
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX900"><Properties><string name="Name">GuestOutfits</string><ProtectedString name="Source">-- GuestOutfits (ModuleScript dans ServerScriptService)
 -- Les 20 looks années 80 des clients R6 (10 de l'image de référence + 10 inventés).
 -- GuestRig appelle GuestOutfits.dress(ctx, nomDeTenue). Tout est fait avec des pièces collées
 -- (Weld) sur les membres R6, donc la marche de GuestAnimator les fait bouger naturellement.
@@ -1363,7 +1363,7 @@ function Outfits.dress(ctx, name)
 end
 
 return Outfits
-]]></ProtectedString></Properties></Item><Item class="Folder" referent="RBX30"><Properties><string name="Name">Build</string></Properties><Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">BuildKit</string><ProtectedString name="Source">-- BuildKit (ModuleScript dans ServerScriptService &gt; Build)
+</ProtectedString></Properties></Item><Item class="Folder" referent="RBX30"><Properties><string name="Name">Build</string></Properties><Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">BuildKit</string><ProtectedString name="Source">-- BuildKit (ModuleScript dans ServerScriptService &gt; Build)
 -- Petits outils pour construire l'hôtel : pièces, lumières, textes, tableaux, tapis à motifs.
 
 local Kit = {}
@@ -1944,7 +1944,7 @@ function Lobby.build(hotel)
 end
 
 return Lobby
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">BuildReception</string><ProtectedString name="Source">-- BuildReception (ModuleScript dans ServerScriptService &gt; Build)
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">BuildReception</string><ProtectedString name="Source"><![CDATA[-- BuildReception (ModuleScript dans ServerScriptService > Build)
 -- La réception, version agrandie et vieillie : grande salle en bois sculpté qui s'étend
 -- derrière le hall, colonnes, poutre à denticules, long comptoir orné, grand casier à clés,
 -- lampe de banquier, lustres en verre dépoli.
@@ -1965,7 +1965,7 @@ local ZBACK = 13.5 -- mur du fond (z)
 local ZMID = 3.75 -- centre des murs latéraux (z)
 local SHIFT = 7 -- décalage du meuble du fond par rapport à l'ancienne version
 local OC = -14.5 -- centre de l'ouverture sur le hall
-local TOP = FH + 3.8 -- dessus du comptoir
+local TOP = FH + 3.0 -- dessus du comptoir (bas : on voit le client en entier)
 
 local Reception = {}
 
@@ -2062,7 +2062,7 @@ local function buildRack(f)
 		slot.BorderSizePixel = 0
 		slot.BackgroundColor3 = Color3.fromRGB(24, 17, 13)
 		slot.Parent = gui
-		if rng:NextNumber() &lt; 0.4 then
+		if rng:NextNumber() < 0.4 then
 			-- une clé en laiton accrochée dans la case
 			Kit.frame(slot, { Color = C.Brass, Position = UDim2.fromOffset(14, 9), Size = UDim2.fromOffset(9, 9), Round = true })
 			Kit.frame(slot, { Color = C.Brass, Position = UDim2.fromOffset(14, 20), Size = UDim2.fromOffset(3, 11) })
@@ -2100,9 +2100,9 @@ end
 
 local function buildCounter(f)
 	-- Comptoir : corps + dessus qui déborde. Une ouverture à l'est laisse passer les joueurs.
-	local counter = Kit.part(f, "Counter", Vector3.new(9, 3.4, 1.8), Vector3.new(-15.9, FH + 1.7, -5.2), C.DarkWood, Enum.Material.Wood)
-	Kit.part(f, "CounterTop", Vector3.new(10, 0.4, 2.6), Vector3.new(-15.9, FH + 3.6, -5.2), C.LightWood, Enum.Material.Wood)
-	Kit.part(f, "CounterTopEdge", Vector3.new(10, 0.15, 0.15), Vector3.new(-15.9, FH + 3.38, -6.45), C.Gold, Enum.Material.Metal)
+	local counter = Kit.part(f, "Counter", Vector3.new(9, 2.6, 1.8), Vector3.new(-15.9, FH + 1.3, -5.2), C.DarkWood, Enum.Material.Wood)
+	Kit.part(f, "CounterTop", Vector3.new(10, 0.4, 2.6), Vector3.new(-15.9, FH + 2.8, -5.2), C.LightWood, Enum.Material.Wood)
+	Kit.part(f, "CounterTopEdge", Vector3.new(10, 0.15, 0.15), Vector3.new(-15.9, FH + 2.58, -6.45), C.Gold, Enum.Material.Metal)
 	addCounterFront(counter)
 
 	local prompt = Instance.new("ProximityPrompt")
@@ -2117,10 +2117,10 @@ local function buildCounter(f)
 	prompt.Parent = counter
 
 	-- Cadre avec les règles de la nuit (à gauche)
-	Kit.part(f, "NoticeFrame", Vector3.new(2, 2.6, 0.2), Vector3.new(-19.5, TOP + 1.3, -5.2), C.DarkWood, Enum.Material.Wood)
-	local paper = Kit.part(f, "NoticePaper", Vector3.new(1.7, 2.2, 0.1), Vector3.new(-19.5, TOP + 1.3, -5.34), Color3.fromRGB(206, 196, 168))
+	Kit.part(f, "NoticeFrame", Vector3.new(2.4, 3.1, 0.2), Vector3.new(-26, FH + 6, -4.8), C.DarkWood, Enum.Material.Wood)
+	local paper = Kit.part(f, "NoticePaper", Vector3.new(2.1, 2.7, 0.1), Vector3.new(-26, FH + 6, -4.7), Color3.fromRGB(206, 196, 168))
 	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Front
+	gui.Face = Enum.NormalId.Back
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
 	gui.CanvasSize = Vector2.new(170, 220)
 	gui.LightInfluence = 1
@@ -2136,24 +2136,24 @@ local function buildCounter(f)
 	text.Parent = gui
 
 	-- Petite sonnette
-	Kit.cylinder(f, "BellBase", 0.15, 1.1, Vector3.new(-17.8, TOP + 0.08, -5), C.Brass, Enum.Material.Metal)
-	Kit.ball(f, "Bell", 0.9, Vector3.new(-17.8, TOP + 0.35, -5), C.Brass, Enum.Material.Metal)
+	Kit.cylinder(f, "BellBase", 0.15, 1.1, Vector3.new(-14.6, TOP + 0.08, -5), C.Brass, Enum.Material.Metal)
+	Kit.ball(f, "Bell", 0.9, Vector3.new(-14.6, TOP + 0.35, -5), C.Brass, Enum.Material.Metal)
 
 	-- Lampe de banquier en laiton, deux abat-jour verts
-	local lx, lz = -15.6, -5
+	local lx, lz = -19.8, -5
 	Kit.cylinder(f, "LampBase", 0.2, 1.4, Vector3.new(lx, TOP + 0.1, lz), C.Brass, Enum.Material.Metal)
 	Kit.cylinder(f, "LampPole", 2.2, 0.16, Vector3.new(lx, TOP + 1.2, lz), C.Brass, Enum.Material.Metal)
-	Kit.part(f, "LampBar", Vector3.new(3, 0.12, 0.12), Vector3.new(lx, TOP + 2.3, lz), C.Brass, Enum.Material.Metal)
-	for _, dx in ipairs({ -1.35, 1.35 }) do
+	Kit.part(f, "LampBar", Vector3.new(1.8, 0.12, 0.12), Vector3.new(lx, TOP + 2.3, lz), C.Brass, Enum.Material.Metal)
+	for _, dx in ipairs({ -0.75, 0.75 }) do
 		Kit.cylinder(f, "LampShade", 0.8, 1.3, Vector3.new(lx + dx, TOP + 2.0, lz), Color3.fromRGB(24, 56, 40), Enum.Material.Glass)
 		local bulb = Kit.ball(f, "LampBulb", 0.5, Vector3.new(lx + dx, TOP + 1.75, lz), C.Cream, Enum.Material.Neon)
-		if dx &gt; 0 then
+		if dx > 0 then
 			Kit.light(bulb, 10, 0.8, C.Warm)
 		end
 	end
 
 	-- Terminal du registre (écran visible côté employé)
-	local tx, tz = -12.8, -4.6
+	local tx, tz = -12.4, -4.6
 	Kit.part(f, "TerminalBody", Vector3.new(2.8, 2.3, 1.6), Vector3.new(tx, TOP + 1.15, tz), Color3.fromRGB(160, 150, 128), Enum.Material.SmoothPlastic)
 	Kit.part(f, "TerminalBack", Vector3.new(1.6, 1.4, 0.6), Vector3.new(tx, TOP + 1.1, tz - 1.1), Color3.fromRGB(146, 137, 117), Enum.Material.SmoothPlastic)
 	local screen = Kit.part(f, "RegistryScreen", Vector3.new(2.2, 1.7, 0.12), Vector3.new(tx, TOP + 1.3, tz + 0.86), Color3.fromRGB(12, 14, 12))
@@ -2177,6 +2177,26 @@ local function buildCounter(f)
 	label.Parent = sgui
 end
 
+local function buildGuestSpot(f)
+	-- Piste lumineuse là où le client attend : on le voit en entier, bien éclairé
+	local p = Config.Layout.WaitSpot
+	local glow = Kit.cylinder(f, "GuestSpotGlow", 0.1, 6.2, Vector3.new(p.X, FH + 0.06, p.Z), Color3.fromRGB(255, 70, 190), Enum.Material.Neon)
+	Kit.cylinder(f, "GuestSpotDisc", 0.1, 5.4, Vector3.new(p.X, FH + 0.1, p.Z), Color3.fromRGB(26, 10, 22), Enum.Material.SmoothPlastic)
+	Kit.cylinder(f, "GuestSpotInner", 0.1, 4.4, Vector3.new(p.X, FH + 0.12, p.Z), Color3.fromRGB(0, 220, 255), Enum.Material.Neon)
+	Kit.cylinder(f, "GuestSpotCenter", 0.1, 4.0, Vector3.new(p.X, FH + 0.14, p.Z), Color3.fromRGB(26, 10, 22), Enum.Material.SmoothPlastic)
+	Kit.light(glow, 14, 1.2, Color3.fromRGB(255, 70, 190))
+
+	local fixture = Kit.part(f, "GuestSpotFixture", Vector3.new(1.4, 0.5, 1.4), Vector3.new(p.X, FH + 12.3, p.Z), C.Brass, Enum.Material.Metal)
+	local sp = Instance.new("SpotLight")
+	sp.Face = Enum.NormalId.Bottom
+	sp.Angle = 55
+	sp.Range = 26
+	sp.Brightness = 4
+	sp.Color = Color3.fromRGB(255, 236, 214)
+	sp.Shadows = false
+	sp.Parent = fixture
+end
+
 function Reception.build(hotel)
 	local f = Instance.new("Folder")
 	f.Name = "Reception"
@@ -2185,10 +2205,11 @@ function Reception.build(hotel)
 	buildAlcove(f)
 	buildRack(f)
 	buildCounter(f)
+	buildGuestSpot(f)
 end
 
 return Reception
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">BuildAmbience</string><ProtectedString name="Source">-- BuildAmbience (ModuleScript dans ServerScriptService &gt; Build)
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">BuildAmbience</string><ProtectedString name="Source">-- BuildAmbience (ModuleScript dans ServerScriptService &gt; Build)
 -- Petits détails vivants : poussière qui flotte dans le hall, pendule de l'horloge,
 -- enseigne et lustre qui grésillent, lampadaire défaillant.
 
@@ -2410,7 +2431,7 @@ function RoomService.Release(roomId)
 end
 
 return RoomService
-</ProtectedString></Properties></Item><Item class="Script" referent="RBX10"><Properties><string name="Name">GuestService</string><ProtectedString name="Source"><![CDATA[-- GuestService (Script dans ServerScriptService)
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX10"><Properties><string name="Name">GuestService</string><ProtectedString name="Source">-- GuestService (Script dans ServerScriptService)
 -- Fait arriver les clients à la réception, gère la touche E sur le comptoir,
 -- attribue la chambre (via RoomService) et envoie le client vers l'arche des chambres.
 -- Les clients parlent (bulles), font des gestes (GuestAnimator) et s'impatientent.
@@ -2471,7 +2492,7 @@ local function refreshScreen()
 end
 
 local function refreshPrompt()
-	if currentGuest and currentGuest.State == "Waiting" and RoomService.FreeCount() > 0 then
+	if currentGuest and currentGuest.State == "Waiting" and RoomService.FreeCount() &gt; 0 then
 		prompt.ActionText = "Donner une chambre à " .. currentGuest.Data.Name
 		prompt.Enabled = true
 	else
@@ -2517,7 +2538,7 @@ local function walkTo(model, target)
 		end
 		local dx = root.Position.X - target.X
 		local dz = root.Position.Z - target.Z
-		if math.sqrt(dx * dx + dz * dz) < 3 then
+		if math.sqrt(dx * dx + dz * dz) &lt; 3 then
 			return true
 		end
 	end
@@ -2539,10 +2560,10 @@ local function walkPath(model, points)
 			end
 		else
 			local t0 = os.clock()
-			while root.Parent and os.clock() - t0 < 12 do
+			while root.Parent and os.clock() - t0 &lt; 12 do
 				humanoid:MoveTo(p)
 				local dx, dz = root.Position.X - p.X, root.Position.Z - p.Z
-				if math.sqrt(dx * dx + dz * dz) < 3.5 then
+				if math.sqrt(dx * dx + dz * dz) &lt; 3.5 then
 					break
 				end
 				task.wait(0.1)
@@ -2563,7 +2584,7 @@ local function faceToward(model, target)
 	end
 	local p = root.Position
 	local look = Vector3.new(target.X - p.X, 0, target.Z - p.Z)
-	if look.Magnitude > 0.1 then
+	if look.Magnitude &gt; 0.1 then
 		model:PivotTo(CFrame.lookAt(p, p + look))
 	end
 end
@@ -2657,15 +2678,15 @@ local function runGuest()
 
 	local waited = 0
 	local said1, said2 = false, false
-	while guest.State == "Waiting" and waited < G.Patience do
+	while guest.State == "Waiting" and waited &lt; G.Patience do
 		task.wait(0.25)
 		waited += 0.25
 		local ratio = waited / G.Patience
 		model:SetAttribute("Impatience", ratio)
-		if ratio > 0.5 and not said1 then
+		if ratio &gt; 0.5 and not said1 then
 			said1 = true
 			GuestRig.say(model, pick(WAITING_1), 3.5)
-		elseif ratio > 0.8 and not said2 then
+		elseif ratio &gt; 0.8 and not said2 then
 			said2 = true
 			GuestRig.say(model, pick(WAITING_2), 3.5)
 		end
@@ -2716,7 +2737,7 @@ while true do
 	end
 	task.wait(rng:NextNumber(G.DelayBetween[1], G.DelayBetween[2]))
 end
-]]></ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX14"><Properties><string name="Name">StarterPlayer</string><token name="CameraMode">1</token></Properties><Item class="StarterPlayerScripts" referent="RBX13"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX32"><Properties><string name="Name">GuestAnimator</string><ProtectedString name="Source">-- GuestAnimator (LocalScript dans StarterPlayer &gt; StarterPlayerScripts)
+</ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX14"><Properties><string name="Name">StarterPlayer</string><token name="CameraMode">1</token></Properties><Item class="StarterPlayerScripts" referent="RBX13"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX32"><Properties><string name="Name">GuestAnimator</string><ProtectedString name="Source">-- GuestAnimator (LocalScript dans StarterPlayer &gt; StarterPlayerScripts)
 -- Anime tous les clients (tag "Guest") côté joueur : marche avec balancement des bras et des
 -- jambes, respiration, poids qui bascule, regard qui suit le joueur, pied qui tape quand ils
 -- s'impatientent, et les gestes envoyés par le serveur (attribut Action).
