@@ -17,13 +17,14 @@ Config.Guests = {
 }
 
 -- Dimensions de l'hôtel (en studs)
+local FH = 6 -- hauteur du sol du hall au-dessus de la rue (utilisée par les scripts Build)
+
 Config.Layout = {
-	HallHalfX = 70,
-	HallHalfZ = 41,
-	WallHeight = 14,
-	Entrance = Vector3.new(-84, 3, 7),  -- là où les clients apparaissent
-	WaitSpot = Vector3.new(0, 3, 7),    -- devant le comptoir
-	Lane = 10,                          -- couloir de passage à côté du comptoir
+	FloorHeight = FH,
+	Entrance = Vector3.new(0, 3, -72),       -- trottoir, au pied du grand escalier (les clients apparaissent ici)
+	Door = Vector3.new(0, FH + 3, -34),      -- juste derrière la porte d'entrée, dans le hall
+	WaitSpot = Vector3.new(-15, FH + 3, -10.5), -- devant le comptoir de la réception
+	ArchPoint = Vector3.new(0, FH + 3, -9),  -- devant l'arche vers le couloir des chambres
 }
 
 return Config
@@ -79,20 +80,827 @@ GuestData.Guests = {
 }
 
 return GuestData
-]]></ProtectedString></Properties></Item><Item class="Folder" referent="RBX3"><Properties><string name="Name">Remotes</string></Properties><Item class="RemoteEvent" referent="RBX2"><Properties><string name="Name">ReceptionNotice</string></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX11"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX8"><Properties><string name="Name">HotelBuilder</string><ProtectedString name="Source"><![CDATA[-- HotelBuilder (Script dans ServerScriptService)
--- Construit l'hôtel au lancement : sol, murs, plafond, comptoir de réception,
--- 10 chambres numérotées, lumières. Aucun objet à placer à la main.
+]]></ProtectedString></Properties></Item><Item class="Folder" referent="RBX3"><Properties><string name="Name">Remotes</string></Properties><Item class="RemoteEvent" referent="RBX2"><Properties><string name="Name">ReceptionNotice</string></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX11"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX30"><Properties><string name="Name">Build</string></Properties><Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">BuildKit</string><ProtectedString name="Source"><![CDATA[-- BuildKit (ModuleScript dans ServerScriptService > Build)
+-- Petits outils pour construire l'hôtel : pièces, lumières, textes, tableaux, tapis à motifs.
 
-local Workspace = game:GetService("Workspace")
-local Lighting = game:GetService("Lighting")
+local Kit = {}
+
+Kit.Colors = {
+	Gold = Color3.fromRGB(208, 158, 58),
+	Brass = Color3.fromRGB(186, 146, 72),
+	DarkWood = Color3.fromRGB(66, 41, 26),
+	MidWood = Color3.fromRGB(98, 62, 38),
+	LightWood = Color3.fromRGB(138, 92, 56),
+	HallGreen = Color3.fromRGB(84, 102, 88),
+	Wainscot = Color3.fromRGB(226, 222, 210),
+	WainscotPanel = Color3.fromRGB(240, 236, 226),
+	CeilingTan = Color3.fromRGB(190, 168, 130),
+	Plaster = Color3.fromRGB(214, 200, 174),
+	Cream = Color3.fromRGB(255, 236, 196),
+	Warm = Color3.fromRGB(255, 214, 150),
+	Velvet = Color3.fromRGB(128, 38, 44),
+	Iron = Color3.fromRGB(30, 30, 34),
+}
+
+-- Une pièce ancrée. `where` peut être un Vector3 (position) ou un CFrame.
+function Kit.part(parent, name, size, where, color, material)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	if typeof(where) == "CFrame" then
+		p.CFrame = where
+	else
+		p.Position = where
+	end
+	p.Anchored = true
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+
+function Kit.ball(parent, name, diameter, where, color, material)
+	local p = Kit.part(parent, name, Vector3.new(diameter, diameter, diameter), where, color, material)
+	p.Shape = Enum.PartType.Ball
+	return p
+end
+
+-- Cylindre debout (axe vertical)
+function Kit.cylinder(parent, name, height, diameter, center, color, material)
+	local cf = CFrame.new(center) * CFrame.Angles(0, 0, math.pi / 2)
+	local p = Kit.part(parent, name, Vector3.new(height, diameter, diameter), cf, color, material)
+	p.Shape = Enum.PartType.Cylinder
+	return p
+end
+
+-- Poutre entre deux points
+function Kit.beam(parent, name, a, b, thickness, color, material)
+	local len = (b - a).Magnitude
+	return Kit.part(parent, name, Vector3.new(thickness, thickness, len), CFrame.lookAt((a + b) / 2, b), color, material)
+end
+
+function Kit.light(parent, range, brightness, color)
+	local l = Instance.new("PointLight")
+	l.Range = range
+	l.Brightness = brightness
+	l.Color = color or Kit.Colors.Warm
+	l.Shadows = false
+	l.Parent = parent
+	return l
+end
+
+-- Texte sur une face d'une pièce
+function Kit.label(part, guiName, face, text, textColor, pixelsPerStud, font)
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = guiName
+	gui.Face = face
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = pixelsPerStud or 50
+	gui.Parent = part
+
+	local label = Instance.new("TextLabel")
+	label.Name = "Text"
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = font or Enum.Font.Code
+	label.Text = text
+	label.TextColor3 = textColor
+	label.TextScaled = true
+	label.Parent = gui
+	return label
+end
+
+-- Un rectangle d'interface (centré par défaut)
+function Kit.frame(parent, props)
+	local f = Instance.new("Frame")
+	f.BorderSizePixel = 0
+	f.BackgroundColor3 = props.Color or Color3.new(1, 1, 1)
+	f.AnchorPoint = props.Anchor or Vector2.new(0.5, 0.5)
+	f.Position = props.Position
+	f.Size = props.Size
+	f.Rotation = props.Rotation or 0
+	if props.Order then
+		f.LayoutOrder = props.Order
+	end
+	f.Parent = parent
+	if props.Round then
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(1, 0)
+		c.Parent = f
+	end
+	return f
+end
+
+-- Panneaux en relief sur un mur (comme les lambris des photos)
+-- axis "z" : le mur longe l'axe Z, `fixed` est son X. axis "x" : le mur longe X, `fixed` est son Z.
+-- dir = +1 ou -1 : côté vers lequel le relief sort.
+function Kit.raisedPanels(parent, axis, fixed, from, to, y, height, dir, color, panelLen, gap)
+	local length = to - from
+	local step = panelLen + gap
+	local count = math.floor((length - gap) / step)
+	if count < 1 then
+		return
+	end
+	local used = count * step - gap
+	local start = from + (length - used) / 2
+	for i = 1, count do
+		local mid = start + (i - 1) * step + panelLen / 2
+		if axis == "z" then
+			Kit.part(parent, "Panel", Vector3.new(0.16, height, panelLen), Vector3.new(fixed + dir * 0.08, y, mid), color)
+		else
+			Kit.part(parent, "Panel", Vector3.new(panelLen, height, 0.16), Vector3.new(mid, y, fixed + dir * 0.08), color)
+		end
+	end
+end
+
+-- Tableau encadré (paysage simple), orienté vers `lookDir`
+function Kit.painting(parent, center, lookDir, w, h, seed)
+	local rng = Random.new(seed or 1)
+	local cf = CFrame.lookAt(center, center + lookDir)
+	Kit.part(parent, "PaintingFrame", Vector3.new(w, h, 0.3), cf, Kit.Colors.Gold, Enum.Material.Metal)
+	local canvas = Kit.part(parent, "PaintingCanvas", Vector3.new(w - 0.5, h - 0.5, 0.2), cf * CFrame.new(0, 0, -0.06), Color3.fromRGB(30, 30, 30))
+
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new((w - 0.5) * 60, (h - 0.5) * 60)
+	gui.LightInfluence = 1
+	gui.Parent = canvas
+
+	local skies = { Color3.fromRGB(40, 62, 92), Color3.fromRGB(96, 64, 52), Color3.fromRGB(58, 78, 70), Color3.fromRGB(70, 56, 84) }
+	local lands = { Color3.fromRGB(24, 38, 28), Color3.fromRGB(46, 34, 24), Color3.fromRGB(30, 30, 40) }
+	Kit.frame(gui, { Color = skies[rng:NextInteger(1, #skies)], Position = UDim2.fromScale(0.5, 0.3), Size = UDim2.fromScale(1, 0.6) })
+	Kit.frame(gui, { Color = lands[rng:NextInteger(1, #lands)], Position = UDim2.fromScale(0.5, 0.8), Size = UDim2.fromScale(1, 0.4) })
+	local aspect = (w - 0.5) / (h - 0.5)
+	Kit.frame(gui, {
+		Color = Color3.fromRGB(230, 215, 170),
+		Position = UDim2.fromScale(rng:NextNumber(0.25, 0.75), 0.28),
+		Size = UDim2.fromScale(0.16, 0.16 * aspect),
+		Round = true,
+	})
+end
+
+-- Tapis à motifs rouge, orange et or (tuile carrée posée sur le sol)
+Kit.CarpetColors = {
+	Base = Color3.fromRGB(118, 32, 26),
+	Orange = Color3.fromRGB(184, 88, 40),
+	Dark = Color3.fromRGB(88, 22, 20),
+	Gold = Color3.fromRGB(216, 162, 68),
+}
+
+local function diamond(gui, x, y, size, color)
+	Kit.frame(gui, {
+		Color = color,
+		Position = UDim2.fromScale(x, y),
+		Size = UDim2.fromScale(size, size),
+		Rotation = 45,
+	})
+end
+
+function Kit.carpetTile(parent, name, center, side)
+	local c = Kit.CarpetColors
+	local tile = Kit.part(parent, name, Vector3.new(side, 0.2, side), center, c.Base, Enum.Material.Fabric)
+
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "Pattern"
+	gui.Face = Enum.NormalId.Top
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(240, 240)
+	gui.LightInfluence = 1
+	gui.Parent = tile
+
+	-- motif central
+	diamond(gui, 0.5, 0.5, 0.62, c.Orange)
+	diamond(gui, 0.5, 0.5, 0.46, c.Dark)
+	diamond(gui, 0.5, 0.5, 0.30, c.Gold)
+	diamond(gui, 0.5, 0.5, 0.18, c.Dark)
+	diamond(gui, 0.5, 0.5, 0.07, c.Orange)
+
+	-- motifs des coins (ils se rejoignent avec les tuiles voisines)
+	for _, cx in ipairs({ 0, 1 }) do
+		for _, cy in ipairs({ 0, 1 }) do
+			diamond(gui, cx, cy, 0.5, c.Orange)
+			diamond(gui, cx, cy, 0.34, c.Dark)
+			diamond(gui, cx, cy, 0.18, c.Gold)
+		end
+	end
+
+	-- petits losanges entre les motifs
+	for _, p in ipairs({ { 0.5, 0 }, { 0.5, 1 }, { 0, 0.5 }, { 1, 0.5 } }) do
+		diamond(gui, p[1], p[2], 0.1, c.Gold)
+	end
+
+	return tile
+end
+
+return Kit
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">BuildExterior</string><ProtectedString name="Source"><![CDATA[-- BuildExterior (ModuleScript dans ServerScriptService > Build)
+-- La rue, le trottoir, le grand escalier, la façade de l'hôtel, l'enseigne,
+-- les lampadaires et le point d'apparition des joueurs (en bas de l'escalier).
+
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
-local RoomData = require(ReplicatedStorage:WaitForChild("RoomData"))
+local Kit = require(script.Parent:WaitForChild("BuildKit"))
 
-local L = Config.Layout
-local H = L.WallHeight
-local hx, hz = L.HallHalfX, L.HallHalfZ
+local C = Kit.Colors
+local FH = Config.Layout.FloorHeight
+
+local BRICK = Color3.fromRGB(122, 84, 70)
+local STONE = Color3.fromRGB(104, 96, 88)
+local STONE_LIGHT = Color3.fromRGB(150, 140, 126)
+local ASPHALT = Color3.fromRGB(34, 34, 38)
+local CONCRETE = Color3.fromRGB(128, 124, 118)
+local RUNNER = Color3.fromRGB(120, 26, 28)
+
+local STEPS = 12
+local RISE = FH / STEPS
+local RUN = 1.8
+local FACADE_Z = -40 -- face extérieure de la façade
+local STAIRS_Z0 = FACADE_Z - STEPS * RUN -- pied de l'escalier : -61.6
+
+local Exterior = {}
+
+local function buildStreet(f)
+	Kit.part(f, "Ground", Vector3.new(220, 1, 290), Vector3.new(0, -0.5, 10), ASPHALT, Enum.Material.Asphalt)
+	Kit.part(f, "Sidewalk", Vector3.new(120, 0.4, 37), Vector3.new(0, 0.2, -58.5), CONCRETE, Enum.Material.Concrete)
+	Kit.part(f, "Kerb", Vector3.new(120, 0.5, 0.6), Vector3.new(0, 0.25, -77.3), STONE_LIGHT, Enum.Material.Concrete)
+	for x = -96, 96, 16 do
+		Kit.part(f, "RoadLine", Vector3.new(7, 0.05, 0.5), Vector3.new(x, 0.03, -104), Color3.fromRGB(190, 160, 60))
+	end
+end
+
+local function buildStairs(f)
+	local stairs = Instance.new("Folder")
+	stairs.Name = "Stairs"
+	stairs.Parent = f
+
+	for k = 1, STEPS do
+		local h = k * RISE
+		local zc = STAIRS_Z0 + (k - 0.5) * RUN
+		Kit.part(stairs, "Step" .. k, Vector3.new(16, h, RUN), Vector3.new(0, h / 2, zc), STONE_LIGHT, Enum.Material.Concrete)
+		Kit.part(stairs, "Runner" .. k, Vector3.new(7, 0.06, RUN), Vector3.new(0, h + 0.03, zc), RUNNER, Enum.Material.Fabric)
+	end
+
+	-- Rampes en laiton avec montants
+	for _, x in ipairs({ -7.5, 7.5 }) do
+		local a = Vector3.new(x, 3.2, STAIRS_Z0)
+		local b = Vector3.new(x, FH + 3.2, FACADE_Z)
+		Kit.beam(stairs, "Rail", a, b, 0.35, C.Brass, Enum.Material.Metal)
+		for k = 1, STEPS, 2 do
+			local h = 3.2 - 0.5 * RISE
+			Kit.part(stairs, "Post", Vector3.new(0.3, h, 0.3), Vector3.new(x, k * RISE + h / 2, STAIRS_Z0 + (k - 0.5) * RUN), C.Iron, Enum.Material.Metal)
+		end
+	end
+
+	-- Petits murets en pierre de chaque côté du bas de l'escalier
+	for _, x in ipairs({ -9.5, 9.5 }) do
+		Kit.part(stairs, "Cheek", Vector3.new(1.4, 2.2, 6), Vector3.new(x, 1.1, STAIRS_Z0 + 1), STONE, Enum.Material.Concrete)
+		Kit.part(stairs, "CheekTop", Vector3.new(1.8, 0.3, 6.4), Vector3.new(x, 2.35, STAIRS_Z0 + 1), STONE_LIGHT, Enum.Material.Concrete)
+	end
+end
+
+local function buildFacade(f)
+	local facade = Instance.new("Folder")
+	facade.Name = "Facade"
+	facade.Parent = f
+
+	local top = FH + 24
+
+	-- Socle en pierre sous le hall
+	Kit.part(facade, "Base", Vector3.new(90, FH, 2), Vector3.new(0, FH / 2, FACADE_Z + 1), STONE, Enum.Material.Concrete)
+
+	-- Façade en brique autour de la porte (ouverture de 10 de large, 11 de haut)
+	Kit.part(facade, "UpperLeft", Vector3.new(40, 24, 2), Vector3.new(-25, FH + 12, FACADE_Z + 1), BRICK, Enum.Material.Brick)
+	Kit.part(facade, "UpperRight", Vector3.new(40, 24, 2), Vector3.new(25, FH + 12, FACADE_Z + 1), BRICK, Enum.Material.Brick)
+	Kit.part(facade, "Lintel", Vector3.new(10, 13, 2), Vector3.new(0, FH + 11 + 6.5, FACADE_Z + 1), BRICK, Enum.Material.Brick)
+
+	-- Corniche et bandeau
+	Kit.part(facade, "Cornice", Vector3.new(92, 1.2, 3.4), Vector3.new(0, top + 0.6, FACADE_Z - 0.2), STONE_LIGHT, Enum.Material.Concrete)
+	Kit.part(facade, "Band", Vector3.new(90, 0.8, 2.6), Vector3.new(0, FH + 12.6, FACADE_Z + 0.5), STONE_LIGHT, Enum.Material.Concrete)
+
+	-- Encadrement doré de la porte
+	for _, x in ipairs({ -5.35, 5.35 }) do
+		Kit.part(facade, "DoorJamb", Vector3.new(0.7, 11, 2.4), Vector3.new(x, FH + 5.5, FACADE_Z + 1), C.Gold, Enum.Material.Metal)
+	end
+	Kit.part(facade, "DoorHeader", Vector3.new(11.4, 0.8, 2.4), Vector3.new(0, FH + 11.4, FACADE_Z + 1), C.Gold, Enum.Material.Metal)
+
+	-- Auvent rouge avec ses équerres
+	local canopy = Kit.part(facade, "Canopy", Vector3.new(16, 0.5, 6), Vector3.new(0, FH + 12.4, FACADE_Z - 3), Color3.fromRGB(116, 28, 30), Enum.Material.Fabric)
+	Kit.part(facade, "CanopyEdge", Vector3.new(16.4, 0.6, 0.4), Vector3.new(0, FH + 12.1, FACADE_Z - 6), C.Gold, Enum.Material.Metal)
+	for _, x in ipairs({ -6.5, 6.5 }) do
+		Kit.beam(facade, "Strut", Vector3.new(x, FH + 8.4, FACADE_Z), Vector3.new(x, FH + 12.1, FACADE_Z - 4.2), 0.35, C.Iron, Enum.Material.Metal)
+		-- lanterne
+		local lantern = Kit.ball(facade, "Lantern", 1.3, Vector3.new(x * 1.35, FH + 9.6, FACADE_Z - 0.9), C.Warm, Enum.Material.Neon)
+		Kit.light(lantern, 22, 1, C.Warm)
+		Kit.part(facade, "LanternBar", Vector3.new(0.25, 0.25, 1.1), Vector3.new(x * 1.35, FH + 10.4, FACADE_Z - 0.5), C.Iron, Enum.Material.Metal)
+	end
+
+	-- Enseigne
+	local sign = Kit.part(facade, "Sign", Vector3.new(24, 4.2, 0.5), Vector3.new(0, FH + 17.5, FACADE_Z - 0.25), Color3.fromRGB(20, 8, 8))
+	Kit.label(sign, "SignGui", Enum.NormalId.Front, "HÔTEL TERMINUS", Color3.fromRGB(255, 64, 56), 40, Enum.Font.Arcade)
+	Kit.light(sign, 20, 0.7, Color3.fromRGB(255, 80, 70))
+	Kit.part(facade, "SignFrame", Vector3.new(25, 5, 0.3), Vector3.new(0, FH + 17.5, FACADE_Z - 0.05), C.Gold, Enum.Material.Metal)
+
+	-- Fenêtres (certaines éclairées)
+	local n = 0
+	for _, sideSign in ipairs({ -1, 1 }) do
+		for _, x in ipairs({ 16, 26, 36 }) do
+			for _, y in ipairs({ FH + 6, FH + 17 }) do
+				n += 1
+				local lit = (n % 3 == 0)
+				Kit.part(facade, "WindowFrame", Vector3.new(4.6, 5.8, 0.6), Vector3.new(sideSign * x, y, FACADE_Z - 0.2), Color3.fromRGB(150, 116, 52), Enum.Material.Metal)
+				Kit.part(
+					facade,
+					"Window",
+					Vector3.new(3.8, 5, 0.4),
+					Vector3.new(sideSign * x, y, FACADE_Z - 0.1),
+					lit and Color3.fromRGB(190, 140, 70) or Color3.fromRGB(14, 18, 28),
+					lit and Enum.Material.Neon or Enum.Material.Glass
+				)
+			end
+		end
+	end
+
+	return canopy
+end
+
+local function buildShell(f)
+	local shell = Instance.new("Folder")
+	shell.Name = "Shell"
+	shell.Parent = f
+
+	local h = FH + 24
+	Kit.part(shell, "WestWall", Vector3.new(2, h, 154), Vector3.new(-46, h / 2, 37), BRICK, Enum.Material.Brick)
+	Kit.part(shell, "EastWall", Vector3.new(2, h, 154), Vector3.new(46, h / 2, 37), BRICK, Enum.Material.Brick)
+	Kit.part(shell, "BackWall", Vector3.new(94, h, 2), Vector3.new(0, h / 2, 113), BRICK, Enum.Material.Brick)
+	Kit.part(shell, "Roof", Vector3.new(94, 2, 156), Vector3.new(0, h + 1, 36), Color3.fromRGB(48, 44, 44), Enum.Material.Slate)
+
+	-- Murs invisibles : on ne sort pas de la zone de jeu
+	local function barrier(size, pos)
+		local p = Kit.part(shell, "Barrier", size, pos, Color3.new(1, 1, 1))
+		p.Transparency = 1
+		p.CanQuery = false
+	end
+	barrier(Vector3.new(4, 60, 290), Vector3.new(-108, 30, 10))
+	barrier(Vector3.new(4, 60, 290), Vector3.new(108, 30, 10))
+	barrier(Vector3.new(220, 60, 4), Vector3.new(0, 30, -133))
+	barrier(Vector3.new(220, 60, 4), Vector3.new(0, 30, 153))
+end
+
+local function buildDecor(f)
+	local decor = Instance.new("Folder")
+	decor.Name = "Decor"
+	decor.Parent = f
+
+	-- Lampadaires
+	for _, x in ipairs({ -28, 28 }) do
+		local z = -74
+		Kit.part(decor, "LampPole", Vector3.new(0.6, 13, 0.6), Vector3.new(x, 6.5, z), C.Iron, Enum.Material.Metal)
+		Kit.part(decor, "LampArm", Vector3.new(0.4, 0.4, 3.2), Vector3.new(x, 13, z + 1.5), C.Iron, Enum.Material.Metal)
+		local head = Kit.ball(decor, "LampHead", 1.9, Vector3.new(x, 12.5, z + 3), C.Warm, Enum.Material.Neon)
+		Kit.light(head, 44, 1.3, C.Warm)
+	end
+
+	-- Buissons de chaque côté de l'escalier
+	for _, x in ipairs({ -12, 12 }) do
+		for _, z in ipairs({ -50, -58 }) do
+			Kit.ball(decor, "Bush", 4.2, Vector3.new(x, 2, z), Color3.fromRGB(38, 66, 38), Enum.Material.Grass)
+		end
+	end
+end
+
+function Exterior.build(hotel)
+	local f = Instance.new("Folder")
+	f.Name = "Exterior"
+	f.Parent = hotel
+
+	buildStreet(f)
+	buildStairs(f)
+	buildFacade(f)
+	buildShell(f)
+	buildDecor(f)
+
+	-- Les joueurs apparaissent sur le trottoir, face à l'escalier
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name = "SpawnLocation"
+	spawn.Size = Vector3.new(6, 1, 6)
+	spawn.CFrame = CFrame.new(0, 0.9, -70) * CFrame.Angles(0, math.pi, 0)
+	spawn.Anchored = true
+	spawn.Neutral = true
+	spawn.CanCollide = false
+	spawn.Transparency = 1
+	spawn.Parent = f
+end
+
+return Exterior
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">BuildLobby</string><ProtectedString name="Source"><![CDATA[-- BuildLobby (ModuleScript dans ServerScriptService > Build)
+-- Le hall d'entrée : boiseries sombres, plafond à poutres, tapis à motifs,
+-- fauteuils, horloge, tableaux, chariot à bagages, arche vers le couloir.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local Kit = require(script.Parent:WaitForChild("BuildKit"))
+
+local C = Kit.Colors
+local FH = Config.Layout.FloorHeight
+local H = 13 -- hauteur du hall
+
+local Lobby = {}
+
+local function armchair(f, cf)
+	local function piece(size, offset, color)
+		return Kit.part(f, "Armchair", size, cf * CFrame.new(offset), color, Enum.Material.Fabric)
+	end
+	piece(Vector3.new(3, 1.2, 3), Vector3.new(0, 0.9, 0), C.Velvet)
+	piece(Vector3.new(3, 3, 0.8), Vector3.new(0, 2.7, 1.1), C.Velvet)
+	piece(Vector3.new(0.7, 1.4, 3), Vector3.new(-1.15, 1.8, 0), C.Velvet)
+	piece(Vector3.new(0.7, 1.4, 3), Vector3.new(1.15, 1.8, 0), C.Velvet)
+	for _, dx in ipairs({ -1.2, 1.2 }) do
+		for _, dz in ipairs({ -1.2, 1.2 }) do
+			Kit.part(f, "ArmchairLeg", Vector3.new(0.3, 0.5, 0.3), cf * CFrame.new(dx, 0.25, dz), C.DarkWood, Enum.Material.Wood)
+		end
+	end
+end
+
+local function luggageCart(f, x, z)
+	Kit.part(f, "CartDeck", Vector3.new(4, 0.3, 2.4), Vector3.new(x, FH + 1.2, z), C.Brass, Enum.Material.Metal)
+	for _, dx in ipairs({ -1.8, 1.8 }) do
+		for _, dz in ipairs({ -1, 1 }) do
+			Kit.part(f, "CartPost", Vector3.new(0.15, 3.6, 0.15), Vector3.new(x + dx, FH + 3, z + dz), C.Brass, Enum.Material.Metal)
+			Kit.ball(f, "CartWheel", 0.7, Vector3.new(x + dx, FH + 0.4, z + dz), C.Iron, Enum.Material.Metal)
+		end
+	end
+	for _, dz in ipairs({ -1, 1 }) do
+		Kit.part(f, "CartRail", Vector3.new(4, 0.15, 0.15), Vector3.new(x, FH + 4.8, z + dz), C.Brass, Enum.Material.Metal)
+	end
+	Kit.part(f, "Suitcase", Vector3.new(1.6, 1.2, 0.8), Vector3.new(x - 0.8, FH + 1.95, z), Color3.fromRGB(100, 62, 34), Enum.Material.Leather)
+	Kit.part(f, "Suitcase", Vector3.new(1.4, 1.5, 0.9), Vector3.new(x + 0.9, FH + 2.1, z), Color3.fromRGB(44, 72, 52), Enum.Material.Leather)
+end
+
+local function plant(f, x, z)
+	Kit.cylinder(f, "PlantPot", 1.6, 1.8, Vector3.new(x, FH + 0.8, z), Color3.fromRGB(110, 60, 40), Enum.Material.Concrete)
+	Kit.ball(f, "PlantLeaves", 3.4, Vector3.new(x, FH + 3, z), Color3.fromRGB(36, 74, 40), Enum.Material.Grass)
+end
+
+local function sconce(f, x, y, z)
+	Kit.part(f, "SconceBracket", Vector3.new(0.4, 1.2, 0.5), Vector3.new(x, y, z), C.Brass, Enum.Material.Metal)
+	Kit.part(f, "SconceBulb", Vector3.new(0.6, 0.9, 0.6), Vector3.new(x + (x < 0 and 0.3 or -0.3), y + 0.8, z), C.Cream, Enum.Material.Neon)
+end
+
+local function pendant(f, x, z)
+	local ceilingY = FH + H
+	Kit.cylinder(f, "PendantChain", 3, 0.1, Vector3.new(x, ceilingY - 1.5, z), C.Brass, Enum.Material.Metal)
+	Kit.cylinder(f, "PendantCap", 0.4, 1, Vector3.new(x, ceilingY - 3.1, z), C.Brass, Enum.Material.Metal)
+	local globe = Kit.ball(f, "PendantGlobe", 2.2, Vector3.new(x, ceilingY - 4.2, z), C.Cream, Enum.Material.Neon)
+	Kit.light(globe, 30, 1.3, C.Warm)
+end
+
+function Lobby.build(hotel)
+	local f = Instance.new("Folder")
+	f.Name = "Lobby"
+	f.Parent = hotel
+
+	-- Sol en parquet, plafond
+	Kit.part(f, "Floor", Vector3.new(46, 1, 35), Vector3.new(0, FH - 0.5, -22.5), Color3.fromRGB(88, 56, 34), Enum.Material.WoodPlanks)
+	Kit.part(f, "Ceiling", Vector3.new(46, 1, 35), Vector3.new(0, FH + H + 0.5, -22.5), Color3.fromRGB(204, 188, 158))
+
+	-- Poutres du plafond
+	for _, z in ipairs({ -34, -22, -10 }) do
+		Kit.part(f, "CeilingBeam", Vector3.new(46, 0.9, 1.4), Vector3.new(0, FH + H - 0.45, z), C.DarkWood, Enum.Material.Wood)
+	end
+	for _, x in ipairs({ -11, 11 }) do
+		Kit.part(f, "CeilingBeam", Vector3.new(1.4, 0.9, 35), Vector3.new(x, FH + H - 0.45, -22.5), C.DarkWood, Enum.Material.Wood)
+	end
+
+	-- Murs ouest et est (boiseries)
+	Kit.part(f, "WestWall", Vector3.new(1, H, 35), Vector3.new(-22.5, FH + H / 2, -22.5), C.DarkWood, Enum.Material.Wood)
+	Kit.part(f, "EastWall", Vector3.new(1, H, 35), Vector3.new(22.5, FH + H / 2, -22.5), C.DarkWood, Enum.Material.Wood)
+	Kit.part(f, "WestRail", Vector3.new(0.3, 0.4, 31), Vector3.new(-21.85, FH + 5, -22), C.Gold, Enum.Material.Metal)
+	Kit.part(f, "EastRail", Vector3.new(0.3, 0.4, 31), Vector3.new(21.85, FH + 5, -22), C.Gold, Enum.Material.Metal)
+	for _, side in ipairs({ { -22, 1 }, { 22, -1 } }) do
+		Kit.raisedPanels(f, "z", side[1], -37.4, -6.8, FH + 2.5, 4, side[2], C.MidWood, 3.2, 1)
+		Kit.raisedPanels(f, "z", side[1], -37.4, -6.8, FH + 8.2, 5.4, side[2], C.MidWood, 3.2, 1)
+	end
+
+	-- Mur sud (face intérieure de la façade), avec l'ouverture de la porte
+	Kit.part(f, "SouthLeft", Vector3.new(18, H, 0.6), Vector3.new(-14, FH + H / 2, -37.7), C.DarkWood, Enum.Material.Wood)
+	Kit.part(f, "SouthRight", Vector3.new(18, H, 0.6), Vector3.new(14, FH + H / 2, -37.7), C.DarkWood, Enum.Material.Wood)
+	Kit.part(f, "SouthLintel", Vector3.new(10, H - 11, 0.6), Vector3.new(0, FH + 11 + (H - 11) / 2, -37.7), C.DarkWood, Enum.Material.Wood)
+	for _, range in ipairs({ { -21.6, -6 }, { 6, 21.6 } }) do
+		Kit.raisedPanels(f, "x", -37.4, range[1], range[2], FH + 2.5, 4, 1, C.MidWood, 3.2, 1)
+		Kit.raisedPanels(f, "x", -37.4, range[1], range[2], FH + 8.2, 5.4, 1, C.MidWood, 3.2, 1)
+	end
+
+	-- Mur nord : alcôve de la réception (à gauche), arche du couloir (au centre)
+	Kit.part(f, "NorthA", Vector3.new(4, H, 1), Vector3.new(-21, FH + H / 2, -5.5), C.DarkWood, Enum.Material.Wood)
+	Kit.part(f, "NorthB", Vector3.new(3, H, 1), Vector3.new(-6.5, FH + H / 2, -5.5), C.DarkWood, Enum.Material.Wood)
+	Kit.part(f, "NorthC", Vector3.new(18, H, 1), Vector3.new(14, FH + H / 2, -5.5), C.DarkWood, Enum.Material.Wood)
+	Kit.part(f, "AlcoveLintel", Vector3.new(11, H - 9.8, 1), Vector3.new(-13.5, FH + 9.8 + (H - 9.8) / 2, -5.5), C.DarkWood, Enum.Material.Wood)
+	Kit.part(f, "HallLintel", Vector3.new(10, H - 9, 1), Vector3.new(0, FH + 9 + (H - 9) / 2, -5.5), C.DarkWood, Enum.Material.Wood)
+	Kit.raisedPanels(f, "x", -6, 6.4, 21.6, FH + 2.5, 4, -1, C.MidWood, 3.2, 1)
+	Kit.raisedPanels(f, "x", -6, 6.4, 21.6, FH + 8.2, 5.4, -1, C.MidWood, 3.2, 1)
+
+	-- Arche dorée vers le couloir et son panneau
+	for _, x in ipairs({ -5.3, 5.3 }) do
+		Kit.part(f, "ArchJamb", Vector3.new(0.6, 9.2, 0.5), Vector3.new(x, FH + 4.6, -6.25), C.Gold, Enum.Material.Metal)
+	end
+	Kit.part(f, "ArchHeader", Vector3.new(11.2, 0.7, 0.5), Vector3.new(0, FH + 9.35, -6.25), C.Gold, Enum.Material.Metal)
+	local plaque = Kit.part(f, "HallPlaque", Vector3.new(7.6, 1.2, 0.3), Vector3.new(0, FH + 11.2, -6.15), Color3.fromRGB(26, 44, 34))
+	Kit.label(plaque, "PlaqueGui", Enum.NormalId.Front, "CHAMBRES 001 - 010", C.Gold, 50)
+
+	-- Tapis du hall (tuiles à motifs) et sa bordure
+	Kit.part(f, "RugBorder", Vector3.new(17, 0.1, 25), Vector3.new(0, FH + 0.05, -22), Color3.fromRGB(56, 16, 16), Enum.Material.Fabric)
+	for ix, x in ipairs({ -4, 4 }) do
+		for iz, z in ipairs({ -30, -22, -14 }) do
+			Kit.carpetTile(f, "Rug" .. ix .. iz, Vector3.new(x, FH + 0.1, z), 8)
+		end
+	end
+	Kit.part(f, "DoorMat", Vector3.new(7, 0.1, 3), Vector3.new(0, FH + 0.05, -35.5), Color3.fromRGB(110, 20, 22), Enum.Material.Fabric)
+
+	-- Fauteuils, table basse, horloge
+	armchair(f, CFrame.new(17.6, FH, -27) * CFrame.Angles(0, math.rad(90), 0))
+	armchair(f, CFrame.new(17.6, FH, -15) * CFrame.Angles(0, math.rad(90), 0))
+	Kit.cylinder(f, "TableTop", 0.25, 3.2, Vector3.new(13.6, FH + 2.4, -21), C.MidWood, Enum.Material.Wood)
+	Kit.cylinder(f, "TableStem", 2.3, 0.4, Vector3.new(13.6, FH + 1.15, -21), C.DarkWood, Enum.Material.Wood)
+	Kit.cylinder(f, "TableBase", 0.2, 1.8, Vector3.new(13.6, FH + 0.1, -21), C.DarkWood, Enum.Material.Wood)
+	Kit.cylinder(f, "Vase", 0.9, 0.7, Vector3.new(13.6, FH + 3, -21), Color3.fromRGB(60, 90, 110), Enum.Material.Glass)
+
+	Kit.part(f, "ClockBody", Vector3.new(2.6, 9, 2), Vector3.new(20.6, FH + 4.5, -33), C.DarkWood, Enum.Material.Wood)
+	Kit.part(f, "ClockCrown", Vector3.new(3.2, 1, 2.6), Vector3.new(20.6, FH + 9.5, -33), C.MidWood, Enum.Material.Wood)
+	local face = Kit.part(f, "ClockFace", Vector3.new(0.2, 1.8, 1.8), Vector3.new(19.25, FH + 7, -33), C.Cream)
+	face.Shape = Enum.PartType.Cylinder
+	Kit.part(f, "ClockHandHour", Vector3.new(0.1, 0.1, 0.5), Vector3.new(19.1, FH + 7.2, -33.15), C.Iron)
+	Kit.part(f, "ClockHandMinute", Vector3.new(0.1, 0.7, 0.1), Vector3.new(19.1, FH + 7.3, -33), C.Iron)
+	Kit.part(f, "ClockGlass", Vector3.new(0.1, 3.2, 1.2), Vector3.new(19.3, FH + 3.4, -33), Color3.fromRGB(24, 20, 18), Enum.Material.Glass)
+	Kit.ball(f, "ClockPendulum", 0.8, Vector3.new(19.2, FH + 2.6, -33), C.Brass, Enum.Material.Metal)
+
+	luggageCart(f, -18.5, -34)
+	plant(f, 18, -36)
+	plant(f, -12, -36.2)
+
+	-- Tableaux
+	Kit.painting(f, Vector3.new(-21.8, FH + 7.6, -32), Vector3.new(1, 0, 0), 3.4, 4.4, 11)
+	Kit.painting(f, Vector3.new(-21.8, FH + 7.6, -20), Vector3.new(1, 0, 0), 3.4, 4.4, 12)
+	Kit.painting(f, Vector3.new(21.8, FH + 7.6, -22), Vector3.new(-1, 0, 0), 3.4, 4.4, 13)
+	Kit.painting(f, Vector3.new(10, FH + 7.6, -6.2), Vector3.new(0, 0, -1), 3.4, 4.4, 14)
+	Kit.painting(f, Vector3.new(18, FH + 7.6, -6.2), Vector3.new(0, 0, -1), 3.4, 4.4, 15)
+
+	-- Appliques et lustres
+	for _, z in ipairs({ -33, -24, -15 }) do
+		sconce(f, -21.5, FH + 6.2, z)
+		sconce(f, 21.5, FH + 6.2, z)
+	end
+	for _, z in ipairs({ -30, -20, -12 }) do
+		pendant(f, 0, z)
+	end
+end
+
+return Lobby
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">BuildReception</string><ProtectedString name="Source"><![CDATA[-- BuildReception (ModuleScript dans ServerScriptService > Build)
+-- La réception d'après la photo : alcôve en bois sculpté, colonnes, poutre à denticules,
+-- comptoir orné de motifs dorés, casier à clés, lampe de banquier, lustres en verre.
+-- Le comptoir porte la touche E (RoomPrompt) et l'écran du registre.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local Kit = require(script.Parent:WaitForChild("BuildKit"))
+
+local C = Kit.Colors
+local FH = Config.Layout.FloorHeight
+
+local AH = 9.8 -- hauteur intérieure de l'alcôve
+local CX = -13.5 -- centre de l'alcôve (x)
+local TOP = FH + 3.8 -- dessus du comptoir
+
+local Reception = {}
+
+local function buildAlcove(f)
+	-- Sol et murs
+	Kit.part(f, "AlcoveFloor", Vector3.new(13, 1, 12), Vector3.new(CX, FH - 0.5, 0), Color3.fromRGB(70, 44, 28), Enum.Material.WoodPlanks)
+	Kit.part(f, "AlcoveWestWall", Vector3.new(1, AH, 11.5), Vector3.new(-19.5, FH + AH / 2, 0.25), Color3.fromRGB(150, 66, 74), Enum.Material.SmoothPlastic)
+	Kit.part(f, "AlcoveWestWainscot", Vector3.new(0.3, 3.6, 11), Vector3.new(-18.85, FH + 1.8, 0.25), C.DarkWood, Enum.Material.Wood)
+	Kit.part(f, "AlcoveWestRail", Vector3.new(0.4, 0.3, 11), Vector3.new(-18.8, FH + 3.7, 0.25), C.Gold, Enum.Material.Metal)
+	Kit.part(f, "AlcoveEastWall", Vector3.new(1, AH, 11.5), Vector3.new(-7.5, FH + AH / 2, 0.25), Color3.fromRGB(62, 40, 26), Enum.Material.Wood)
+	Kit.raisedPanels(f, "z", -8, -4, 5.6, FH + 3, 4.4, 1, C.MidWood, 2.2, 0.6)
+	Kit.raisedPanels(f, "z", -8, -4, 5.6, FH + 7.6, 3.6, 1, C.MidWood, 2.2, 0.6)
+	Kit.part(f, "AlcoveBackWall", Vector3.new(13, AH, 1), Vector3.new(CX, FH + AH / 2, 6.5), Color3.fromRGB(62, 40, 26), Enum.Material.Wood)
+	Kit.part(f, "AlcoveCeiling", Vector3.new(13, 0.6, 12), Vector3.new(CX, FH + AH + 0.3, 0), C.DarkWood, Enum.Material.Wood)
+	for _, z in ipairs({ -3, 2 }) do
+		Kit.part(f, "AlcoveBeam", Vector3.new(13, 0.5, 0.8), Vector3.new(CX, FH + AH - 0.25, z), C.MidWood, Enum.Material.Wood)
+	end
+
+	-- Plaque « 35 » et cadre sur le mur rose
+	local plaque = Kit.part(f, "Plaque35", Vector3.new(0.1, 1.6, 1.2), Vector3.new(-18.95, FH + 5.6, -1.2), Color3.fromRGB(240, 236, 226))
+	Kit.label(plaque, "PlaqueGui", Enum.NormalId.Right, "35", Color3.fromRGB(190, 40, 40), 60, Enum.Font.GothamBold)
+	Kit.painting(f, Vector3.new(-18.8, FH + 6.4, 2.6), Vector3.new(1, 0, 0), 2.4, 3, 21)
+
+	-- Colonnes sculptées de chaque côté de l'ouverture
+	for _, x in ipairs({ -19.4, -7.6 }) do
+		Kit.part(f, "ColumnBase", Vector3.new(1.4, 0.6, 1.4), Vector3.new(x, FH + 0.3, -6.45), C.MidWood, Enum.Material.Wood)
+		Kit.part(f, "ColumnShaft", Vector3.new(0.9, 8.6, 0.9), Vector3.new(x, FH + 4.9, -6.45), C.DarkWood, Enum.Material.Wood)
+		Kit.part(f, "ColumnRing", Vector3.new(1.1, 0.25, 1.1), Vector3.new(x, FH + 3.2, -6.45), C.Gold, Enum.Material.Metal)
+		Kit.part(f, "ColumnRing", Vector3.new(1.1, 0.25, 1.1), Vector3.new(x, FH + 7.2, -6.45), C.Gold, Enum.Material.Metal)
+		Kit.part(f, "ColumnCapital", Vector3.new(1.5, 0.7, 1.5), Vector3.new(x, FH + 9.55, -6.45), C.MidWood, Enum.Material.Wood)
+	end
+
+	-- Poutre sculptée avec denticules et bandeau doré
+	Kit.part(f, "Header", Vector3.new(12.4, 1.3, 1.3), Vector3.new(CX, FH + 10.4, -6.4), C.DarkWood, Enum.Material.Wood)
+	Kit.part(f, "HeaderStrip", Vector3.new(11.4, 0.35, 0.15), Vector3.new(CX, FH + 10.6, -7.1), C.Gold, Enum.Material.Metal)
+	for i = 0, 21 do
+		Kit.part(f, "Dentil", Vector3.new(0.35, 0.35, 0.35), Vector3.new(CX - 5.25 + i * 0.5, FH + 9.5, -6.8), C.MidWood, Enum.Material.Wood)
+	end
+	local sign = Kit.part(f, "ReceptionSign", Vector3.new(4.4, 0.6, 0.1), Vector3.new(CX, FH + 10.2, -7.1), Color3.fromRGB(26, 44, 34))
+	Kit.label(sign, "SignGui", Enum.NormalId.Front, "RÉCEPTION", C.Gold, 60)
+
+	-- Lustres en verre dépoli
+	for _, x in ipairs({ -16.5, -10.5 }) do
+		Kit.cylinder(f, "PendantChain", 1.5, 0.1, Vector3.new(x, FH + AH - 0.75, -1.5), C.Brass, Enum.Material.Metal)
+		Kit.cylinder(f, "PendantCap", 0.35, 0.9, Vector3.new(x, FH + AH - 1.7, -1.5), C.Brass, Enum.Material.Metal)
+		local globe = Kit.ball(f, "PendantGlobe", 1.7, Vector3.new(x, FH + AH - 2.7, -1.5), C.Cream, Enum.Material.Neon)
+		Kit.light(globe, 22, 1.2, C.Warm)
+	end
+end
+
+local function buildRack(f)
+	-- Meuble du fond : casier à clés (18 colonnes x 10 rangées) au-dessus d'une armoire
+	Kit.part(f, "RackFrame", Vector3.new(11, 7.2, 0.5), Vector3.new(CX, FH + 5.8, 5.75), C.DarkWood, Enum.Material.Wood)
+	for _, dx in ipairs({ -5.6, 5.6 }) do
+		Kit.part(f, "RackPost", Vector3.new(0.6, 7.4, 0.8), Vector3.new(CX + dx, FH + 5.8, 5.6), C.MidWood, Enum.Material.Wood)
+	end
+	Kit.part(f, "RackTop", Vector3.new(12, 0.7, 1), Vector3.new(CX, FH + 9.65, 5.5), C.MidWood, Enum.Material.Wood)
+	Kit.part(f, "RackTopStrip", Vector3.new(11, 0.25, 0.1), Vector3.new(CX, FH + 9.35, 5), C.Gold, Enum.Material.Metal)
+	Kit.part(f, "Cabinet", Vector3.new(11.6, 2.3, 1.4), Vector3.new(CX, FH + 1.15, 5.3), C.DarkWood, Enum.Material.Wood)
+	for i = -1, 1 do
+		Kit.part(f, "CabinetPanel", Vector3.new(3.4, 1.6, 0.1), Vector3.new(CX + i * 3.7, FH + 1.2, 4.55), C.MidWood, Enum.Material.Wood)
+		Kit.part(f, "CabinetKnob", Vector3.new(0.3, 0.3, 0.2), Vector3.new(CX + i * 3.7, FH + 1.2, 4.45), C.Brass, Enum.Material.Metal)
+	end
+
+	local front = Kit.part(f, "RackFront", Vector3.new(10.2, 6.4, 0.1), Vector3.new(CX, FH + 5.8, 5.45), Color3.fromRGB(12, 9, 7))
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "RackGui"
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(540, 330)
+	gui.LightInfluence = 1
+	gui.Parent = front
+
+	local grid = Instance.new("UIGridLayout")
+	grid.CellSize = UDim2.fromOffset(28, 31)
+	grid.CellPadding = UDim2.fromOffset(2, 2)
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	grid.Parent = gui
+
+	local rng = Random.new(1987)
+	for i = 1, 180 do
+		local slot = Instance.new("Frame")
+		slot.Name = "Slot"
+		slot.LayoutOrder = i
+		slot.BorderSizePixel = 0
+		slot.BackgroundColor3 = Color3.fromRGB(30, 22, 17)
+		slot.Parent = gui
+		if rng:NextNumber() < 0.4 then
+			-- une clé en laiton accrochée dans la case
+			Kit.frame(slot, { Color = C.Brass, Position = UDim2.fromOffset(14, 9), Size = UDim2.fromOffset(9, 9), Round = true })
+			Kit.frame(slot, { Color = C.Brass, Position = UDim2.fromOffset(14, 20), Size = UDim2.fromOffset(3, 11) })
+		end
+	end
+end
+
+local function addCounterFront(counter)
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "CounterFront"
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(468, 204)
+	gui.LightInfluence = 1
+	gui.Parent = counter
+
+	Kit.frame(gui, { Color = Color3.fromRGB(46, 28, 18), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1) })
+	Kit.frame(gui, { Color = C.Gold, Position = UDim2.fromScale(0.5, 0.56), Size = UDim2.fromScale(0.96, 0.7) })
+	Kit.frame(gui, { Color = Color3.fromRGB(196, 104, 36), Position = UDim2.fromScale(0.5, 0.56), Size = UDim2.fromScale(0.94, 0.66) })
+
+	-- frise de petits carrés dorés en haut
+	for i = 1, 16 do
+		Kit.frame(gui, { Color = C.Gold, Position = UDim2.new(i / 17, 0, 0.1, 0), Size = UDim2.fromOffset(9, 9), Rotation = 45 })
+	end
+	-- motifs sculptés
+	for i = 1, 7 do
+		local x = 0.05 + 0.9 * (i - 0.5) / 7
+		Kit.frame(gui, { Color = C.Gold, Position = UDim2.fromScale(x, 0.56), Size = UDim2.fromOffset(34, 34), Rotation = 45 })
+		Kit.frame(gui, { Color = Color3.fromRGB(150, 70, 25), Position = UDim2.fromScale(x, 0.56), Size = UDim2.fromOffset(20, 20), Rotation = 45 })
+		Kit.frame(gui, { Color = C.Gold, Position = UDim2.fromScale(x, 0.56), Size = UDim2.fromOffset(9, 9), Round = true })
+		Kit.frame(gui, { Color = C.Gold, Position = UDim2.fromScale(x, 0.3), Size = UDim2.fromOffset(6, 6), Round = true })
+		Kit.frame(gui, { Color = C.Gold, Position = UDim2.fromScale(x, 0.82), Size = UDim2.fromOffset(6, 6), Round = true })
+	end
+end
+
+local function buildCounter(f)
+	-- Comptoir : corps + dessus qui déborde. Une ouverture de 3 studs à l'est laisse passer les joueurs.
+	local counter = Kit.part(f, "Counter", Vector3.new(7.8, 3.4, 1.8), Vector3.new(-15.1, FH + 1.7, -5.2), C.DarkWood, Enum.Material.Wood)
+	Kit.part(f, "CounterTop", Vector3.new(8.8, 0.4, 2.6), Vector3.new(-15.1, FH + 3.6, -5.2), C.LightWood, Enum.Material.Wood)
+	Kit.part(f, "CounterTopEdge", Vector3.new(8.8, 0.15, 0.15), Vector3.new(-15.1, FH + 3.38, -6.45), C.Gold, Enum.Material.Metal)
+	addCounterFront(counter)
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "RoomPrompt"
+	prompt.ObjectText = "Réception"
+	prompt.ActionText = "Donner une chambre"
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 14
+	prompt.RequiresLineOfSight = false
+	prompt.Enabled = false
+	prompt.Parent = counter
+
+	-- Cadre avec les règles de la nuit (à gauche)
+	Kit.part(f, "NoticeFrame", Vector3.new(2, 2.6, 0.2), Vector3.new(-18.1, TOP + 1.3, -5.2), C.DarkWood, Enum.Material.Wood)
+	local paper = Kit.part(f, "NoticePaper", Vector3.new(1.7, 2.2, 0.1), Vector3.new(-18.1, TOP + 1.3, -5.34), Color3.fromRGB(240, 234, 214))
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(170, 220)
+	gui.LightInfluence = 1
+	gui.Parent = paper
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.Font = Enum.Font.Code
+	text.TextSize = 15
+	text.TextColor3 = Color3.fromRGB(40, 30, 24)
+	text.TextWrapped = true
+	text.Text = "RÈGLES\nDE LA NUIT\n\n- Lire le livre\n- Se méfier\n- Sel, cloche,\n  lampe, tél."
+	text.Parent = gui
+
+	-- Petite sonnette
+	Kit.cylinder(f, "BellBase", 0.15, 1.1, Vector3.new(-16.5, TOP + 0.08, -5), C.Brass, Enum.Material.Metal)
+	Kit.ball(f, "Bell", 0.9, Vector3.new(-16.5, TOP + 0.35, -5), C.Brass, Enum.Material.Metal)
+
+	-- Lampe de banquier en laiton, deux abat-jour verts
+	local lx, lz = -15, -5
+	Kit.cylinder(f, "LampBase", 0.2, 1.4, Vector3.new(lx, TOP + 0.1, lz), C.Brass, Enum.Material.Metal)
+	Kit.cylinder(f, "LampPole", 2.2, 0.16, Vector3.new(lx, TOP + 1.2, lz), C.Brass, Enum.Material.Metal)
+	Kit.part(f, "LampBar", Vector3.new(3, 0.12, 0.12), Vector3.new(lx, TOP + 2.3, lz), C.Brass, Enum.Material.Metal)
+	for _, dx in ipairs({ -1.35, 1.35 }) do
+		Kit.cylinder(f, "LampShade", 0.8, 1.3, Vector3.new(lx + dx, TOP + 2.0, lz), Color3.fromRGB(32, 74, 52), Enum.Material.Glass)
+		local bulb = Kit.ball(f, "LampBulb", 0.5, Vector3.new(lx + dx, TOP + 1.75, lz), C.Cream, Enum.Material.Neon)
+		if dx > 0 then
+			Kit.light(bulb, 10, 0.8, C.Warm)
+		end
+	end
+
+	-- Terminal du registre (écran visible côté employé)
+	local tx, tz = -12.5, -4.6
+	Kit.part(f, "TerminalBody", Vector3.new(2.8, 2.3, 1.6), Vector3.new(tx, TOP + 1.15, tz), Color3.fromRGB(200, 190, 165), Enum.Material.SmoothPlastic)
+	Kit.part(f, "TerminalBack", Vector3.new(1.6, 1.4, 0.6), Vector3.new(tx, TOP + 1.1, tz - 1.1), Color3.fromRGB(184, 174, 150), Enum.Material.SmoothPlastic)
+	local screen = Kit.part(f, "RegistryScreen", Vector3.new(2.2, 1.7, 0.12), Vector3.new(tx, TOP + 1.3, tz + 0.86), Color3.fromRGB(12, 14, 12))
+	local sgui = Instance.new("SurfaceGui")
+	sgui.Name = "RegistryGui"
+	sgui.Face = Enum.NormalId.Back
+	sgui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	sgui.CanvasSize = Vector2.new(440, 340)
+	sgui.Parent = screen
+	local label = Instance.new("TextLabel")
+	label.Name = "Text"
+	label.Size = UDim2.new(1, -16, 1, -10)
+	label.Position = UDim2.fromOffset(8, 5)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.Code
+	label.TextSize = 22
+	label.TextColor3 = Color3.fromRGB(120, 255, 140)
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.TextYAlignment = Enum.TextYAlignment.Top
+	label.Text = "REGISTRE"
+	label.Parent = sgui
+end
+
+function Reception.build(hotel)
+	local f = Instance.new("Folder")
+	f.Name = "Reception"
+	f.Parent = hotel
+
+	buildAlcove(f)
+	buildRack(f)
+	buildCounter(f)
+end
+
+return Reception
+]]></ProtectedString></Properties></Item></Item><Item class="Script" referent="RBX8"><Properties><string name="Name">HotelBuilder</string><ProtectedString name="Source"><![CDATA[-- HotelBuilder (Script dans ServerScriptService)
+-- Construit l'hôtel au lancement en appelant les modules du dossier Build :
+-- extérieur (rue, escalier, façade), hall d'entrée, réception.
+
+local Workspace = game:GetService("Workspace")
+local Lighting = game:GetService("Lighting")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local Build = ServerScriptService:WaitForChild("Build")
+local Exterior = require(Build:WaitForChild("BuildExterior"))
+local Lobby = require(Build:WaitForChild("BuildLobby"))
+local Reception = require(Build:WaitForChild("BuildReception"))
 
 local old = Workspace:FindFirstChild("Hotel")
 if old then
@@ -111,144 +919,12 @@ Lighting.FogColor = Color3.fromRGB(10, 10, 16)
 Lighting.FogStart = 60
 Lighting.FogEnd = 220
 
-local function makePart(name, size, position, color, material, parent)
-	local p = Instance.new("Part")
-	p.Name = name
-	p.Size = size
-	p.Position = position
-	p.Anchored = true
-	p.Color = color
-	p.Material = material or Enum.Material.SmoothPlastic
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.BottomSurface = Enum.SurfaceType.Smooth
-	p.Parent = parent or hotel
-	return p
-end
-
-local function addLabel(part, guiName, face, text, textColor, pixelsPerStud)
-	local gui = Instance.new("SurfaceGui")
-	gui.Name = guiName
-	gui.Face = face
-	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = pixelsPerStud or 50
-	gui.Parent = part
-
-	local label = Instance.new("TextLabel")
-	label.Name = "Text"
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.Code
-	label.Text = text
-	label.TextColor3 = textColor
-	label.TextScaled = true
-	label.Parent = gui
-	return label
-end
-
-local WALL = Color3.fromRGB(92, 78, 70)
-local DARK = Color3.fromRGB(35, 30, 32)
-
--- Sol (moquette) et plafond
-makePart("Floor", Vector3.new(162, 1, hz * 2 + 2), Vector3.new(-9, -0.5, 0), Color3.fromRGB(90, 40, 40), Enum.Material.Fabric)
-makePart("Ceiling", Vector3.new(hx * 2 + 2, 1, hz * 2 + 2), Vector3.new(0, H + 0.5, 0), DARK)
-
--- Murs
-makePart("NorthWall", Vector3.new(hx * 2 + 2, H, 2), Vector3.new(0, H / 2, -(hz)), WALL)
-makePart("SouthWall", Vector3.new(hx * 2 + 2, H, 2), Vector3.new(0, H / 2, hz), WALL)
-makePart("EastWall", Vector3.new(2, H, hz * 2 + 2), Vector3.new(hx, H / 2, 0), WALL)
-
--- Mur ouest avec l'entrée (trou de 8 studs de large, 10 de haut)
-local gapC, gapH = L.Entrance.Z, 4
-local aMin, aMax = -(hz + 1), gapC - gapH
-local bMin, bMax = gapC + gapH, hz + 1
-makePart("WestWallA", Vector3.new(2, H, aMax - aMin), Vector3.new(-hx, H / 2, (aMin + aMax) / 2), WALL)
-makePart("WestWallB", Vector3.new(2, H, bMax - bMin), Vector3.new(-hx, H / 2, (bMin + bMax) / 2), WALL)
-makePart("EntranceLintel", Vector3.new(2, H - 10, gapH * 2), Vector3.new(-hx, 10 + (H - 10) / 2, gapC), WALL)
-
--- Lampe de l'entrée (extérieur)
-makePart("EntrancePole", Vector3.new(0.6, 10, 0.6), Vector3.new(-78, 5, 2), DARK)
-local outdoor = makePart("EntranceLamp", Vector3.new(1.4, 1.4, 1.4), Vector3.new(-78, 10.5, 2), Color3.fromRGB(255, 214, 150), Enum.Material.Neon)
-local outdoorLight = Instance.new("PointLight")
-outdoorLight.Range = 26
-outdoorLight.Brightness = 1
-outdoorLight.Color = Color3.fromRGB(255, 200, 130)
-outdoorLight.Parent = outdoor
-
--- Lumières du hall (6 seulement, pour rester léger sur téléphone)
-for _, x in ipairs({ -45, 0, 45 }) do
-	for _, z in ipairs({ -10, 10 }) do
-		local lamp = makePart("Lamp", Vector3.new(8, 0.3, 1.2), Vector3.new(x, H - 0.2, z), Color3.fromRGB(255, 214, 150), Enum.Material.Neon)
-		local light = Instance.new("PointLight")
-		light.Range = 22
-		light.Brightness = 0.8
-		light.Color = Color3.fromRGB(255, 205, 140)
-		light.Parent = lamp
-	end
-end
-
--- Réception
-local reception = Instance.new("Folder")
-reception.Name = "Reception"
-reception.Parent = hotel
-
-local counter = makePart("Counter", Vector3.new(14, 4, 3), Vector3.new(0, 2, 0), Color3.fromRGB(110, 70, 40), Enum.Material.Wood, reception)
-
-local prompt = Instance.new("ProximityPrompt")
-prompt.Name = "RoomPrompt"
-prompt.ObjectText = "Réception"
-prompt.ActionText = "Donner une chambre"
-prompt.KeyboardKeyCode = Enum.KeyCode.E
-prompt.HoldDuration = 0
-prompt.MaxActivationDistance = 14
-prompt.RequiresLineOfSight = false
-prompt.Enabled = false
-prompt.Parent = counter
-
--- Écran du registre (visible côté employé, derrière le comptoir)
-local screen = makePart("RegistryScreen", Vector3.new(6, 3, 0.3), Vector3.new(-3.5, 5.5, -0.8), Color3.fromRGB(12, 14, 12), Enum.Material.SmoothPlastic, reception)
-local screenLabel = addLabel(screen, "RegistryGui", Enum.NormalId.Front, "REGISTRE", Color3.fromRGB(120, 255, 140), 100)
-screenLabel.TextScaled = false
-screenLabel.TextSize = 22
-screenLabel.TextXAlignment = Enum.TextXAlignment.Left
-screenLabel.TextYAlignment = Enum.TextYAlignment.Top
-
--- Enseigne sur le mur est
-local sign = makePart("Sign", Vector3.new(0.4, 5, 36), Vector3.new(hx - 1.2, 9, 0), Color3.fromRGB(20, 8, 8), Enum.Material.SmoothPlastic, reception)
-addLabel(sign, "SignGui", Enum.NormalId.Left, Config.GameName .. " - HÔTEL", Color3.fromRGB(255, 70, 70), 40)
-
--- Point d'apparition des joueurs : derrière le comptoir, face aux clients
-local spawn = Instance.new("SpawnLocation")
-spawn.Name = "SpawnLocation"
-spawn.Size = Vector3.new(6, 1, 6)
-spawn.CFrame = CFrame.new(0, 0.5, -7) * CFrame.Angles(0, math.pi, 0)
-spawn.Anchored = true
-spawn.Neutral = true
-spawn.CanCollide = false
-spawn.Transparency = 1
-spawn.Parent = hotel
-
--- Les 10 chambres
-local rooms = Instance.new("Folder")
-rooms.Name = "Rooms"
-rooms.Parent = hotel
-
-for _, room in ipairs(RoomData.Rooms) do
-	local north = room.Side == "North"
-	local zCenter = north and -30 or 30
-	local doorZ = RoomData.DoorZ(room)
-	local doorOffset = north and 0.2 or -0.2
-
-	makePart("Room" .. room.Number, Vector3.new(20, H, 20), Vector3.new(room.X, H / 2, zCenter), Color3.fromRGB(78, 88, 70), Enum.Material.SmoothPlastic, rooms)
-
-	local door = makePart("Door" .. room.Number, Vector3.new(6, 9, 0.4), Vector3.new(room.X, 4.5, doorZ + doorOffset), Color3.fromRGB(60, 38, 28), Enum.Material.Wood, rooms)
-	local face = north and Enum.NormalId.Back or Enum.NormalId.Front
-	local label = addLabel(door, "NumberGui", face, room.Number, Color3.fromRGB(240, 220, 160), 50)
-	label.Size = UDim2.fromScale(1, 0.22)
-	label.Position = UDim2.fromScale(0, 0.1)
-end
+Exterior.build(hotel)
+Lobby.build(hotel)
+Reception.build(hotel)
 
 hotel.Parent = Workspace
-print("[Terminus] Hôtel construit : 10 chambres.")
+print("[Terminus] Hôtel construit : extérieur, hall, réception.")
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">RoomService</string><ProtectedString name="Source"><![CDATA[-- RoomService (ModuleScript dans ServerScriptService)
 -- Attribue les chambres automatiquement et les libère. Le serveur décide de tout.
 
@@ -460,6 +1136,16 @@ local function walkTo(model, target)
 	return false
 end
 
+-- Fait marcher le client par plusieurs points successifs
+local function walkPath(model, points)
+	for _, p in ipairs(points) do
+		if not walkTo(model, p) then
+			return false
+		end
+	end
+	return true
+end
+
 local function fadeAndDestroy(model)
 	local tag = model:FindFirstChild("NameTag", true)
 	if tag then
@@ -521,7 +1207,7 @@ local function runGuest()
 	local guest = { Data = data, Model = model, State = "Arriving" }
 	currentGuest = guest
 
-	walkTo(model, L.WaitSpot)
+	walkPath(model, { L.Door, L.WaitSpot })
 	guest.State = "Waiting"
 
 	local full = RoomService.FreeCount() == 0
@@ -538,15 +1224,10 @@ local function runGuest()
 		guest.State = "Left"
 		refreshPrompt()
 		notice:FireAllClients(data.Name .. " se lasse d'attendre et repart.")
-		walkTo(model, L.Entrance)
+		walkPath(model, { L.Door, L.Entrance })
 	else
-		-- Il va jusqu'à la porte de sa chambre en contournant le comptoir
-		local room = guest.Room
-		local sign = room.X >= 0 and 1 or -1
-		local front = RoomData.FrontPoint(room)
-		walkTo(model, Vector3.new(sign * L.Lane, 3, L.WaitSpot.Z))
-		walkTo(model, Vector3.new(sign * L.Lane, 3, front.Z))
-		walkTo(model, front)
+		-- Il se dirige vers l'arche du couloir des chambres
+		walkTo(model, L.ArchPoint)
 	end
 
 	fadeAndDestroy(model)
