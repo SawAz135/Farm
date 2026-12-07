@@ -727,7 +727,12 @@ function UIKit.button(parent, text, size, pos, callback, color)
 end
 
 -- Fenêtre modale centrée ; une seule à la fois.
+UIKit.Hosted = { Kitchen = true, Phone = true, Book = true, Tape = true }
 function UIKit.modal(name, w, h, title)
+	-- si l'ordinateur est ouvert, la fenêtre s'ouvre DANS le PC
+	if UIKit.PCHost and UIKit.Hosted[name] then
+		return UIKit.PCHost.window(name, w, h, title)
+	end
 	local g = UIKit.gui("Modal_" .. name, 30)
 	local f = UIKit.frame(g, UDim2.fromOffset(w, h), UDim2.fromScale(0.5, 0.5), UIKit.Panel, 0.05, { AnchorPoint = Vector2.new(0.5, 0.5) })
 	UIKit.new("UIStroke", { Color = UIKit.Gold, Thickness = 2 }, f)
@@ -4890,10 +4895,10 @@ hotel.Name = "Hotel"
 
 -- Ambiance sombre et vieillie (années 80, image de vieille cassette)
 Lighting.ClockTime = 0
-Lighting.Brightness = 0.25
-Lighting.ExposureCompensation = -0.25
-Lighting.Ambient = Color3.fromRGB(28, 24, 30)
-Lighting.OutdoorAmbient = Color3.fromRGB(20, 20, 32)
+Lighting.Brightness = 0.12
+Lighting.ExposureCompensation = -0.55
+Lighting.Ambient = Color3.fromRGB(20, 17, 18)
+Lighting.OutdoorAmbient = Color3.fromRGB(14, 14, 24)
 Lighting.FogColor = Color3.fromRGB(8, 7, 10)
 Lighting.FogStart = 50
 Lighting.FogEnd = 190
@@ -4906,17 +4911,17 @@ end
 
 local grade = Instance.new("ColorCorrectionEffect")
 grade.Name = "OldFilm"
-grade.Saturation = -0.3
-grade.Contrast = 0.12
-grade.Brightness = -0.04
-grade.TintColor = Color3.fromRGB(255, 236, 210)
+grade.Saturation = -0.42
+grade.Contrast = 0.2
+grade.Brightness = -0.07
+grade.TintColor = Color3.fromRGB(238, 214, 172)
 grade.Parent = Lighting
 
 local bloom = Instance.new("BloomEffect")
 bloom.Name = "Glow"
-bloom.Intensity = 0.55
-bloom.Size = 32
-bloom.Threshold = 0.92
+bloom.Intensity = 0.16
+bloom.Size = 18
+bloom.Threshold = 1.4
 bloom.Parent = Lighting
 
 Exterior.build(hotel)
@@ -4937,6 +4942,19 @@ for _, step in ipairs({
 	end)
 	if not ok then
 		warn("[Terminus] Construction '" .. step[1] .. "' : " .. tostring(err))
+	end
+end
+
+-- Lumières plus vieilles et moins claires : plus faibles, plus chaudes et jaunies (le néon n'aveugle plus)
+local OLD = Color3.fromRGB(255, 205, 140)
+for _, d in ipairs(hotel:GetDescendants()) do
+	if d:IsA("PointLight") or d:IsA("SpotLight") or d:IsA("SurfaceLight") then
+		d.Brightness = d.Brightness * 0.5
+		d.Range = d.Range * 0.85
+		d.Color = d.Color:Lerp(OLD, 0.55)
+	elseif d:IsA("BasePart") and d.Material == Enum.Material.Neon then
+		-- tubes et ampoules : couleur ternie (le Néon brille moins quand sa couleur est sombre)
+		d.Color = d.Color:Lerp(Color3.fromRGB(150, 128, 92), 0.55)
 	end
 end
 
@@ -6191,6 +6209,18 @@ local function refreshPrompts()
 	prompts.Accept.Enabled = can and RoomSvc.FreeCount() &gt; 0
 	if can then
 		prompts.Accept.ActionText = "Donner une chambre à " .. g.Name
+		-- la fiche du client est lue directement sur le comptoir (plus de fenêtre)
+		local bits = { g.Name, bagLabel(g) }
+		if g.TicketAsked then
+			table.insert(bits, g.HasTicket and "ticket : oui" or "TICKET : AUCUN")
+		end
+		if g.Quirk and g.Quirk.Room and not g.IsMonster then
+			table.insert(bits, "voudrait la chambre " .. RoomData.Rooms[g.Quirk.Room].Number)
+		end
+		if g.Quirk and g.Quirk.Regular and not g.IsMonster then
+			table.insert(bits, "habitué")
+		end
+		prompts.Accept.ObjectText = table.concat(bits, " · ")
 	end
 	prompts.Refuse.Enabled = can
 	prompts.Ticket.Enabled = can and not g.TicketAsked
@@ -10156,124 +10186,17 @@ local player = Players.LocalPlayer
 local W = workspace
 local gui = UIKit.gui("HUD", 5)
 
--- Haut-gauche : nuit, heure, argent
-local top = UIKit.frame(gui, UDim2.fromOffset(250, 78), UDim2.fromOffset(14, 14), Color3.new(0, 0, 0), 0.45)
-local lblNight = UIKit.label(top, "", UDim2.new(1, -12, 0, 24), UDim2.fromOffset(8, 4), { TextXAlignment = Enum.TextXAlignment.Left, TextSize = 20, TextColor3 = UIKit.Gold })
-local lblClock = UIKit.label(top, "", UDim2.new(1, -12, 0, 24), UDim2.fromOffset(8, 28), { TextXAlignment = Enum.TextXAlignment.Left, TextSize = 20 })
-local lblMoney = UIKit.label(top, "", UDim2.new(1, -12, 0, 24), UDim2.fromOffset(8, 51), { TextXAlignment = Enum.TextXAlignment.Left, TextSize = 20, TextColor3 = UIKit.Green })
-
--- Haut-centre : jauge de sécurité
-local secBox = UIKit.frame(gui, UDim2.fromOffset(300, 34), UDim2.new(0.5, 0, 0, 14), Color3.new(0, 0, 0), 0.45, { AnchorPoint = Vector2.new(0.5, 0) })
-local secBar = UIKit.frame(secBox, UDim2.new(1, -8, 0, 8), UDim2.fromOffset(4, 22), Color3.fromRGB(40, 40, 40))
-local secFill = UIKit.frame(secBar, UDim2.fromScale(1, 1), UDim2.new(), UIKit.Green)
-local secLbl = UIKit.label(secBox, "SÉCURITÉ", UDim2.new(1, 0, 0, 20), UDim2.fromOffset(0, 2), { TextSize = 15 })
-
--- Gauche : commandes
-local ordersBox = UIKit.frame(gui, UDim2.fromOffset(250, 170), UDim2.fromOffset(14, 104), Color3.new(0, 0, 0), 0.55)
-UIKit.label(ordersBox, "COMMANDES", UDim2.new(1, 0, 0, 20), UDim2.fromOffset(0, 2), { TextSize = 15, TextColor3 = UIKit.Gold })
-local ordersTxt = UIKit.label(ordersBox, "", UDim2.new(1, -10, 1, -24), UDim2.fromOffset(6, 22), { TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top })
-
--- Droite : stocks
-local stockBox = UIKit.frame(gui, UDim2.fromOffset(170, 130), UDim2.new(1, -184, 0, 14), Color3.new(0, 0, 0), 0.55)
-local stockTxt = UIKit.label(stockBox, "", UDim2.new(1, -10, 1, -8), UDim2.fromOffset(6, 4), { TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top })
-
--- Postes (bas-gauche)
-local rolesBox = UIKit.frame(gui, UDim2.fromOffset(250, 150), UDim2.new(0, 14, 1, -230), Color3.new(0, 0, 0), 0.55)
-UIKit.label(rolesBox, "POSTES (clique pour prendre / lâcher)", UDim2.new(1, 0, 0, 20), UDim2.fromOffset(0, 2), { TextSize = 13, TextColor3 = UIKit.Gold })
-local roleButtons = {}
-for i, r in ipairs(Config.Roles) do
-	local b = UIKit.button(rolesBox, "", UDim2.new(1, -12, 0, 28), UDim2.fromOffset(6, 22 + (i - 1) * 31), function()
-		Net.Event("ClaimRole"):FireServer(r)
-	end)
-	b.TextSize = 15
-	b.TextXAlignment = Enum.TextXAlignment.Left
-	roleButtons[r] = b
-end
-
-local function hasRole(pl, r)
-	local s = pl:GetAttribute("Roles")
-	return s and string.find(s, r, 1, true) ~= nil
-end
-
+-- Seul affichage permanent : l'argent (tout le reste est dans l'ordinateur)
+local top = UIKit.frame(gui, UDim2.fromOffset(120, 24), UDim2.fromOffset(10, 10), Color3.new(0, 0, 0), 0.55)
+local lblMoney = UIKit.label(top, "", UDim2.fromScale(1, 1), nil, { TextSize = 15, TextColor3 = UIKit.Green })
 local function refresh()
-	lblNight.Text = string.format("NUIT %d  —  %s", W:GetAttribute("Night") or 1, W:GetAttribute("Phase") or "")
-	lblClock.Text = "Heure : " .. (W:GetAttribute("Clock") or Config.StartClock)
-	lblMoney.Text = string.format("Argent : %d $", W:GetAttribute("Money") or 0)
-	local sec = W:GetAttribute("Security") or 100
-	secFill.Size = UDim2.fromScale(math.clamp(sec / 100, 0, 1), 1)
-	secFill.BackgroundColor3 = sec &gt; 60 and UIKit.Green or (sec &gt; 30 and UIKit.Gold or UIKit.Red)
-	secLbl.Text = "SÉCURITÉ " .. sec
-	local lines = {}
-	for _, id in ipairs(Config.IngredientOrder) do
-		table.insert(lines, string.format("%-12s %d", Config.Ingredients[id].Name, W:GetAttribute("Stock_" .. id) or 0))
-	end
-	table.insert(lines, "")
-	for _, id in ipairs({ "Salt", "Bell", "Lamp" }) do
-		table.insert(lines, string.format("%-12s %d", ToolData.Tools[id].Name, W:GetAttribute("Stock_" .. id) or 0))
-	end
-	stockTxt.Text = table.concat(lines, "\n")
-	for r, b in pairs(roleButtons) do
-		local who = "libre"
-		local mine = false
-		for _, pl in ipairs(Players:GetPlayers()) do
-			if hasRole(pl, r) then
-				who = pl.DisplayName
-				mine = (pl == player)
-			end
-		end
-		b.Text = string.format("%s : %s", Config.RoleNames[r], who)
-		b.BackgroundColor3 = mine and Color3.fromRGB(40, 90, 50) or Color3.fromRGB(60, 52, 40)
-	end
+	lblMoney.Text = string.format("%d $", W:GetAttribute("Money") or 0)
 end
-
-for _, a in ipairs({ "Night", "Phase", "Clock", "Money", "Security" }) do
-	W:GetAttributeChangedSignal(a):Connect(refresh)
-end
-for _, id in ipairs({ "Dough", "Cheese", "Mushroom", "Salt", "Bell", "Lamp" }) do
-	W:GetAttributeChangedSignal("Stock_" .. id):Connect(refresh)
-end
-local function watchPlayer(pl)
-	pl:GetAttributeChangedSignal("Roles"):Connect(refresh)
-end
-for _, pl in ipairs(Players:GetPlayers()) do
-	watchPlayer(pl)
-end
-Players.PlayerAdded:Connect(function(pl)
-	watchPlayer(pl)
-	refresh()
-end)
-Players.PlayerRemoving:Connect(function()
-	task.defer(refresh)
-end)
+W:GetAttributeChangedSignal("Money"):Connect(refresh)
 refresh()
 
--- Commandes en cours
-Net.Event("OrdersUpdate").OnClientEvent:Connect(function(list)
-	local lines = {}
-	local now = workspace:GetServerTimeNow()
-	for _, o in ipairs(list) do
-		local state = ({ Pending = "à faire", Cooking = "en cuisson", Ready = "au passe-plat", Carried = "en livraison" })[o.State] or o.State
-		table.insert(lines, string.format("Ch.%s  %s  [%s]", tostring(o.Number), o.PizzaName, state))
-	end
-	ordersTxt.Text = #lines &gt; 0 and table.concat(lines, "\n") or "(aucune)"
-end)
-
--- Alertes caméra / activité anormale
-local alertLbl = UIKit.label(gui, "", UDim2.fromOffset(560, 40), UDim2.new(0.5, 0, 0, 56), { AnchorPoint = Vector2.new(0.5, 0), TextSize = 24, TextColor3 = UIKit.Red, TextStrokeTransparency = 0.2 })
-local alertToken = 0
-Net.Event("Alert").OnClientEvent:Connect(function(_, text)
-	alertToken += 1
-	local mine = alertToken
-	alertLbl.Text = "⚠ " .. tostring(text)
-	task.delay(5, function()
-		if alertToken == mine then
-			alertLbl.Text = ""
-		end
-	end)
-end)
-
 -- Aide contextuelle
-local hintLbl = UIKit.label(gui, "", UDim2.fromOffset(720, 50), UDim2.new(0.5, 0, 1, -100), { AnchorPoint = Vector2.new(0.5, 1), TextSize = 19, TextColor3 = UIKit.Gold, TextStrokeTransparency = 0.3 })
+local hintLbl = UIKit.label(gui, "", UDim2.fromOffset(640, 40), UDim2.new(0.5, 0, 1, -96), { AnchorPoint = Vector2.new(0.5, 1), TextSize = 15, TextColor3 = UIKit.Gold, TextStrokeTransparency = 0.3 })
 local hintToken = 0
 Net.Event("Hint").OnClientEvent:Connect(function(text)
 	hintToken += 1
@@ -10374,19 +10297,19 @@ local holding = false
 local busy = false
 local slots = {}
 
-local bar = UIKit.frame(gui, UDim2.fromOffset(4 * 84 + 8, 78), UDim2.new(0.5, 0, 1, -8), Color3.new(0, 0, 0), 0.5, { AnchorPoint = Vector2.new(0.5, 1) })
-local progress = UIKit.frame(gui, UDim2.fromOffset(200, 8), UDim2.new(0.5, 0, 1, -92), Color3.fromRGB(40, 40, 40), 0, { AnchorPoint = Vector2.new(0.5, 1), Visible = false })
+local bar = UIKit.frame(gui, UDim2.fromOffset(4 * 62 + 6, 50), UDim2.new(0.5, 0, 1, -34), Color3.new(0, 0, 0), 0.5, { AnchorPoint = Vector2.new(0.5, 1) })
+local progress = UIKit.frame(gui, UDim2.fromOffset(200, 8), UDim2.new(0.5, 0, 1, -90), Color3.fromRGB(40, 40, 40), 0, { AnchorPoint = Vector2.new(0.5, 1), Visible = false })
 local progressFill = UIKit.frame(progress, UDim2.fromScale(0, 1), UDim2.new(), UIKit.Gold)
 
 for i, id in ipairs(ToolData.Order) do
 	local def = ToolData.Tools[id]
-	local b = UIKit.button(bar, "", UDim2.fromOffset(80, 70), UDim2.fromOffset(4 + (i - 1) * 84, 4), function()
+	local b = UIKit.button(bar, "", UDim2.fromOffset(58, 44), UDim2.fromOffset(4 + (i - 1) * 62, 3), function()
 		selected = (selected == id) and nil or id
 		if id == "Phone" and selected and UIKit.OpenPhone then
 			UIKit.OpenPhone(0)
 		end
 	end)
-	b.TextSize = 14
+	b.TextSize = 11
 	slots[id] = b
 end
 
@@ -10394,7 +10317,7 @@ local function refresh()
 	for id, b in pairs(slots) do
 		local def = ToolData.Tools[id]
 		local stock = (def.Pack &gt; 0) and tostring(W:GetAttribute("Stock_" .. id) or 0) or "∞"
-		b.Text = string.format("[%d]\n%s\n×%s", def.Key, def.Name, stock)
+		b.Text = string.format("%d·%s\n×%s", def.Key, def.Name, stock)
 		b.BackgroundColor3 = (selected == id) and Color3.fromRGB(110, 90, 40) or Color3.fromRGB(50, 44, 36)
 	end
 end
@@ -10445,7 +10368,7 @@ local function stopHold()
 end
 
 local function useTool()
-	if busy or not selected or UIKit.ModalName() or player:GetAttribute("Down") or player:GetAttribute("Dead") then
+	if busy or not selected or UIKit.Viewing or UIKit.ModalName() or player:GetAttribute("Down") or player:GetAttribute("Dead") then
 		return
 	end
 	local id = selected
@@ -10546,66 +10469,6 @@ local Net = require(ReplicatedStorage:WaitForChild("Net"))
 local UIKit = require(ReplicatedStorage:WaitForChild("UIKit"))
 
 local player = Players.LocalPlayer
-local action = Net.Event("ReceptionAction")
-local gui = UIKit.gui("GuestSheet", 7)
-
-local COUNTER = Vector3.new(-15.9, Config.Layout.FloorHeight + 2, -5.2)
-
-local box = UIKit.frame(gui, UDim2.fromOffset(300, 330), UDim2.new(1, -314, 0.5, -20), Color3.fromRGB(30, 26, 20), 0.1, { Visible = false })
-UIKit.new("UIStroke", { Color = UIKit.Gold, Thickness = 2 }, box)
-UIKit.label(box, "FICHE CLIENT", UDim2.new(1, 0, 0, 24), UDim2.fromOffset(0, 4), { TextColor3 = UIKit.Gold, TextSize = 20 })
-local info = UIKit.label(box, "", UDim2.new(1, -16, 0, 140), UDim2.fromOffset(8, 30), { TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextSize = 16 })
-UIKit.button(box, "Accepter (E)", UDim2.new(1, -16, 0, 34), UDim2.fromOffset(8, 176), function()
-	action:FireServer("Accept")
-end, Color3.fromRGB(40, 90, 50))
-UIKit.button(box, "Demander le ticket (T)", UDim2.new(1, -16, 0, 34), UDim2.fromOffset(8, 216), function()
-	action:FireServer("Ticket")
-end)
-UIKit.button(box, "Refuser (R)", UDim2.new(1, -16, 0, 34), UDim2.fromOffset(8, 256), function()
-	action:FireServer("Refuse")
-end, Color3.fromRGB(110, 40, 40))
-local regTxt = UIKit.label(box, "", UDim2.new(1, -16, 0, 30), UDim2.fromOffset(8, 296), { TextSize = 13, TextColor3 = Color3.fromRGB(180, 180, 170) })
-
-local sheet = { Present = false }
-local function render()
-	local parts = {}
-	if sheet.Present then
-		table.insert(parts, "Nom : " .. tostring(sheet.Name))
-		table.insert(parts, "Bagage : " .. tostring(sheet.Bag or "?"))
-		if sheet.TicketAsked then
-			table.insert(parts, "Ticket de bus : " .. (sheet.Ticket and "présenté" or "AUCUN"))
-		end
-		if sheet.Pref then
-			table.insert(parts, "Souhaite la chambre " .. tostring(sheet.Pref))
-		end
-		if sheet.Regular then
-			table.insert(parts, "★ Client habitué")
-		end
-		if sheet.Cue then
-			table.insert(parts, "(" .. tostring(sheet.Cue) .. ")")
-		end
-		if sheet.Line then
-			table.insert(parts, "« " .. tostring(sheet.Line) .. " »")
-		end
-	else
-		table.insert(parts, "Personne au comptoir.")
-	end
-	info.Text = table.concat(parts, "\n")
-	regTxt.Text = string.format("Chambres libres : %s   File : %s", tostring(sheet.Free or "?"), tostring(sheet.Queue or 0))
-end
-
-Net.Event("GuestSheet").OnClientEvent:Connect(function(s)
-	sheet = s or { Present = false }
-	render()
-end)
-Net.Event("RequestSheet"):FireServer()
-
-RunService.Heartbeat:Connect(function()
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	local near = root and (root.Position - COUNTER).Magnitude &lt; 28
-	box.Visible = (near and sheet.Present and workspace:GetAttribute("Phase") == "Night") and true or false
-end)
 
 ---------------------------------------------------------------------------
 -- Livre des monstres
@@ -10662,12 +10525,16 @@ local function openBook()
 	end
 end
 
+UIKit.OpenBook = openBook
+
 UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.B then
-		if UIKit.ModalName() == "Book" then
+		if UIKit.PCHost and UIKit.PCHost.has("Book") then
+			UIKit.PCHost.close("Book")
+		elseif UIKit.ModalName() == "Book" then
 			UIKit.CloseModal()
 		else
 			openBook()
@@ -10722,14 +10589,18 @@ local rebootBtn = UIKit.button(offline, "MAINTENIR POUR REDÉMARRER", UDim2.from
 rebootBtn.AnchorPoint = Vector2.new(0.5, 0)
 local rebootFill = UIKit.frame(rebootBtn, UDim2.fromScale(0, 0), UDim2.new(), UIKit.Gold, 0.5, { Size = UDim2.new(0, 0, 0, 4), Position = UDim2.new(0, 0, 1, -4) })
 
+for _, d in ipairs({
+	{ UDim2.new(1, 0, 0, 14), UDim2.new() }, { UDim2.new(1, 0, 0, 14), UDim2.new(0, 0, 1, -14) },
+	{ UDim2.new(0, 14, 1, 0), UDim2.new() }, { UDim2.new(0, 14, 1, 0), UDim2.new(1, -14, 0, 0) },
+}) do
+	UIKit.frame(root, d[1], d[2], Color3.fromRGB(190, 184, 160))
+end
 local title = UIKit.label(root, "", UDim2.fromOffset(500, 30), UDim2.fromOffset(20, 14), { TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(230, 230, 230), TextStrokeTransparency = 0.4 })
 local rec = UIKit.label(root, "● REC", UDim2.fromOffset(100, 30), UDim2.new(1, -120, 0, 14), { TextSize = 22, TextColor3 = UIKit.Red })
 local bar = UIKit.frame(root, UDim2.new(1, -40, 0, 54), UDim2.new(0, 20, 1, -70), Color3.new(0, 0, 0), 0.4)
 local layout = UIKit.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, bar)
 UIKit.button(root, "Fermer (E / Échap)", UDim2.fromOffset(190, 34), UDim2.new(1, -210, 0, 52), function()
-	if viewing then
-		UIKit.CloseModal()
-	end
+	close()
 end)
 
 local buttons = {}
@@ -10846,7 +10717,8 @@ rebootBtn.MouseLeave:Connect(function()
 	holdStart = nil
 end)
 
-local function open()
+local closeCb
+local function open(onClose)
 	if viewing then
 		return
 	end
@@ -10855,7 +10727,7 @@ local function open()
 		savedSpeed = hum.WalkSpeed
 		hum.WalkSpeed = 0
 	end
-	UIKit.CloseModal()
+	closeCb = onClose
 	buildList()
 	current = math.clamp(current, 1, #camList)
 	viewing = true
@@ -10863,31 +10735,39 @@ local function open()
 	grade.Enabled = true
 	refreshCamOnly()
 	Net.Event("CamView"):FireServer(camList[current].Id)
-	-- pseudo-modale : bloque l'ouverture d'une autre fenêtre
-	local m = UIKit.modal("Cams", 1, 1, "")
-	m.Frame.Visible = false
-	m.OnClose = function()
-		viewing = false
-		gui.Enabled = false
-		grade.Enabled = false
-		cam.CameraType = Enum.CameraType.Custom
-		refreshCamOnly()
-		local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		if h then
-			h.WalkSpeed = savedSpeed or 16
-		end
-		Net.Event("CamView"):FireServer(nil)
-	end
+	UIKit.Viewing = true
 end
 
-Net.Event("OpenCameras").OnClientEvent:Connect(open)
+local function close()
+	if not viewing then
+		return
+	end
+	viewing = false
+	UIKit.Viewing = false
+	UIKit.LastCamClose = os.clock()
+	gui.Enabled = false
+	grade.Enabled = false
+	cam.CameraType = Enum.CameraType.Custom
+	refreshCamOnly()
+	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if h then
+		h.WalkSpeed = savedSpeed or 16
+	end
+	Net.Event("CamView"):FireServer(nil)
+	if closeCb then
+		local f = closeCb
+		closeCb = nil
+		f()
+	end
+end
+UIKit.OpenCameras = open
 
 UserInputService.InputBegan:Connect(function(input, processed)
 	if not viewing then
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.Escape then
-		UIKit.CloseModal()
+		close()
 	elseif input.KeyCode == Enum.KeyCode.Right or input.KeyCode == Enum.KeyCode.D then
 		current = current % #camList + 1
 		Net.Event("CamView"):FireServer(camList[current].Id)
@@ -10899,7 +10779,7 @@ end)
 
 player:GetAttributeChangedSignal("Down"):Connect(function()
 	if viewing and player:GetAttribute("Down") then
-		UIKit.CloseModal()
+		close()
 	end
 end)
 </ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX2032"><Properties><string name="Name">StationsUI</string><ProtectedString name="Source">-- StationsUI (LocalScript) : PC de commande (boutique), cuisine (mini-jeu pizza), téléphone,
@@ -10986,14 +10866,7 @@ local function shopContent(f, withItems, onChange)
 	return refresh
 end
 
-Net.Event("OpenPC").OnClientEvent:Connect(function()
-	local m = UIKit.modal("PC", 640, 520, "TERMINUS-OS — COMMANDES")
-	local refresh = shopContent(m.Frame, true)
-	local conn = W:GetAttributeChangedSignal("Money"):Connect(refresh)
-	m.OnClose = function()
-		conn:Disconnect()
-	end
-end)
+-- (le PC de commande est maintenant dans PCDesktop : bureau Windows XP)
 
 ---------------------------------------------------------------------------
 -- Cuisine
@@ -11005,7 +10878,7 @@ end)
 
 local QNAME = { Perfect = "PARFAITE !", Good = "Correcte", Raw = "Pas assez cuite...", Burnt = "BRÛLÉE !" }
 
-Net.Event("OpenKitchen").OnClientEvent:Connect(function(speed)
+local function openKitchen(speed)
 	local m = UIKit.modal("Kitchen", 600, 470, "CUISINE")
 	local f = m.Frame
 	local K = Config.Kitchen
@@ -11123,7 +10996,8 @@ Net.Event("OpenKitchen").OnClientEvent:Connect(function(speed)
 		UIKit.button(body, "Actualiser", UDim2.fromOffset(120, 28), UDim2.new(1, -130, 0, 4), pickOrder)
 	end
 	pickOrder()
-end)
+end
+UIKit.OpenKitchen = openKitchen
 
 ---------------------------------------------------------------------------
 -- Téléphone
@@ -11198,7 +11072,13 @@ local function phoneUI(startRoom)
 	end
 end
 UIKit.OpenPhone = phoneUI
-Net.Event("OpenPhone").OnClientEvent:Connect(phoneUI)
+Net.Event("OpenPhone").OnClientEvent:Connect(function(roomId)
+	if roomId == 0 and UIKit.OpenPCApp then
+		UIKit.OpenPCApp("phone") -- le standard de la réception s'ouvre dans l'ordinateur
+	else
+		phoneUI(roomId)
+	end
+end)
 
 ---------------------------------------------------------------------------
 -- Cassettes VHS
@@ -11212,6 +11092,7 @@ end)
 -- Bilan de nuit
 ---------------------------------------------------------------------------
 Net.Event("NightSummary").OnClientEvent:Connect(function(s)
+	UIKit.Tapes = s.Tapes or {}
 	local m = UIKit.modal("Summary", 760, 560, string.format("BILAN — NUIT %d", s.Night or 0))
 	local f = m.Frame
 	local lines = {
@@ -11258,11 +11139,1802 @@ Net.Event("NightSummary").OnClientEvent:Connect(function(s)
 end)
 
 UserInputService.InputBegan:Connect(function(input, processed)
-	if not processed and input.KeyCode == Enum.KeyCode.Escape and UIKit.ModalName() and UIKit.ModalName() ~= "Summary" and UIKit.ModalName() ~= "Cams" then
+	if not processed and input.KeyCode == Enum.KeyCode.Escape and UIKit.ModalName() and UIKit.ModalName() ~= "Summary" and not UIKit.Viewing and os.clock() - (UIKit.LastCamClose or 0) &gt; 0.25 then
 		UIKit.CloseModal()
 	end
 end)
-</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX2033"><Properties><string name="Name">Effects</string><ProtectedString name="Source">-- Effects (LocalScript) : grain VHS, intro / échec de nuit, jumpscares, pluie, sons et musique.
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX2033"><Properties><string name="Name">PCDesktop</string><ProtectedString name="Source">-- PCDesktop (LocalScript) : TOUT le jeu passe par l'ordinateur — interface rétro ultra réaliste (Terminus-OS, façon Windows XP).
+--   Moniteur CRT beige (scanlines, vignettage, reflet, balayage) · BIOS · démarrage · ouverture de session · bureau · barre des tâches · menu démarrer
+--   Fenêtres XP (actives/inactives, réduire, agrandir, redimensionner, menus, barre d'état) · menus contextuels · boîtes de dialogue · bulles de notification
+--   Applications : Gestion (onglets) · Caméras · Téléphone · Cuisine · Livre des monstres · Cassettes · Bloc-notes
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local ToolData = require(ReplicatedStorage:WaitForChild("ToolData"))
+local TapeData = require(ReplicatedStorage:WaitForChild("TapeData"))
+local Net = require(ReplicatedStorage:WaitForChild("Net"))
+local UIKit = require(ReplicatedStorage:WaitForChild("UIKit"))
+
+local W = workspace
+local TweenService = game:GetService("TweenService")
+local FONT = Enum.Font.SourceSans
+local XPBLUE = Color3.fromRGB(0, 84, 227)
+local XPBLUE2 = Color3.fromRGB(61, 149, 255)
+local BEIGE = Color3.fromRGB(236, 233, 216)
+local WHITE = Color3.new(1, 1, 1)
+local BLACK = Color3.new(0, 0, 0)
+
+---------------------------------------------------------------------------
+-- Données reçues en permanence (même PC fermé)
+---------------------------------------------------------------------------
+local orders = {}
+Net.Event("OrdersUpdate").OnClientEvent:Connect(function(list)
+	orders = list
+end)
+
+local sheet = { Present = false }
+local sheetVer = 0
+Net.Event("GuestSheet").OnClientEvent:Connect(function(s)
+	sheet = s or { Present = false }
+	sheetVer += 1
+end)
+Net.Event("RequestSheet"):FireServer()
+
+local notifyHook = nil
+local journal = {}
+local function log(text)
+	table.insert(journal, 1, string.format("[%s] %s", W:GetAttribute("Clock") or "--:--", tostring(text)))
+	if #journal &gt; 16 then
+		table.remove(journal)
+	end
+	if notifyHook then
+		notifyHook(tostring(text))
+	end
+end
+Net.Event("ReceptionNotice").OnClientEvent:Connect(log)
+
+local function corner(o, r)
+	UIKit.new("UICorner", { CornerRadius = r or UDim.new(0, 6) }, o)
+end
+local function grad(o, a, b, rot)
+	return UIKit.new("UIGradient", { Color = ColorSequence.new(a, b), Rotation = rot or 90 }, o)
+end
+local function txt(parent, text, size, pos, props)
+	local p = { Font = FONT, TextSize = 16, TextColor3 = BLACK }
+	for k, v in pairs(props or {}) do
+		p[k] = v
+	end
+	return UIKit.label(parent, text, size, pos, p)
+end
+local function xpButton(parent, text, size, cb, pos)
+	local b = UIKit.new("TextButton", { Size = size, Position = pos or UDim2.new(), BackgroundColor3 = BEIGE, BorderSizePixel = 0, Text = text, Font = FONT, TextSize = 15, TextColor3 = BLACK, TextWrapped = true, AutoButtonColor = false }, parent)
+	corner(b, UDim.new(0, 3))
+	local st = UIKit.new("UIStroke", { Color = Color3.fromRGB(0, 60, 116), Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, b)
+	local g = grad(b, WHITE, Color3.fromRGB(206, 200, 188), 90)
+	b.MouseEnter:Connect(function()
+		st.Color = Color3.fromRGB(255, 183, 0)
+		st.Thickness = 2
+	end)
+	b.MouseLeave:Connect(function()
+		st.Color = Color3.fromRGB(0, 60, 116)
+		st.Thickness = 1
+		g.Color = ColorSequence.new(WHITE, Color3.fromRGB(206, 200, 188))
+	end)
+	b.MouseButton1Down:Connect(function()
+		g.Color = ColorSequence.new(Color3.fromRGB(196, 190, 176), Color3.fromRGB(240, 238, 228))
+	end)
+	b.MouseButton1Up:Connect(function()
+		g.Color = ColorSequence.new(WHITE, Color3.fromRGB(206, 200, 188))
+	end)
+	b.MouseButton1Click:Connect(cb)
+	return b
+end
+local function listFrame(parent, size, pos)
+	local sf = UIKit.new("ScrollingFrame", { Size = size, Position = pos or UDim2.new(), BackgroundColor3 = WHITE, BorderSizePixel = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 8 }, parent)
+	UIKit.new("UIListLayout", { Padding = UDim.new(0, 3) }, sf)
+	return sf
+end
+local function clearList(l)
+	for _, c in ipairs(l:GetChildren()) do
+		if c:IsA("GuiObject") then
+			c:Destroy()
+		end
+	end
+end
+local function buy(kind, id, msg)
+	local ok, res = pcall(function()
+		return Net.Function("ShopBuy"):InvokeServer(kind, id)
+	end)
+	if ok and res then
+		msg.Text = res.msg or ""
+		msg.TextColor3 = res.ok and Color3.fromRGB(0, 120, 0) or Color3.fromRGB(190, 0, 0)
+	end
+end
+local function roleHolders(r)
+	for _, pl in ipairs(Players:GetPlayers()) do
+		local s = pl:GetAttribute("Roles")
+		if s and string.find(s, r, 1, true) then
+			return pl
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Onglets (contenu de la fenêtre « Gestion »)
+---------------------------------------------------------------------------
+local function tabDashboard(p)
+	local nightL = txt(p, "", UDim2.new(0.5, -10, 0, 26), UDim2.fromOffset(10, 8), { TextSize = 22, Font = Enum.Font.SourceSansBold, TextXAlignment = Enum.TextXAlignment.Left })
+	local clockL = txt(p, "", UDim2.new(0.5, -10, 0, 22), UDim2.fromOffset(10, 36), { TextSize = 18, TextXAlignment = Enum.TextXAlignment.Left })
+	txt(p, "SÉCURITÉ DE L'HÔTEL", UDim2.new(0.5, -10, 0, 20), UDim2.fromOffset(10, 66), { TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left })
+	local secBar = UIKit.frame(p, UDim2.new(0.5, -20, 0, 18), UDim2.fromOffset(10, 88), Color3.fromRGB(210, 210, 200))
+	corner(secBar, UDim.new(0, 4))
+	local secFill = UIKit.frame(secBar, UDim2.fromScale(1, 1), nil, Color3.fromRGB(60, 180, 60))
+	corner(secFill, UDim.new(0, 4))
+	local secL = txt(p, "", UDim2.new(0.5, -10, 0, 20), UDim2.fromOffset(10, 108), { TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left })
+	txt(p, "POSTES (clique pour prendre / lâcher)", UDim2.new(0.5, -10, 0, 20), UDim2.fromOffset(10, 138), { TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.SourceSansBold })
+	local roleBtns = {}
+	for i, r in ipairs(Config.Roles) do
+		roleBtns[r] = xpButton(p, "", UDim2.new(0.5, -20, 0, 30), function()
+			Net.Event("ClaimRole"):FireServer(r)
+		end, UDim2.fromOffset(10, 162 + (i - 1) * 36))
+	end
+	txt(p, "JOURNAL DE L'HÔTEL", UDim2.new(0.5, -10, 0, 20), UDim2.new(0.5, 0, 0, 8), { TextSize = 14, Font = Enum.Font.SourceSansBold, TextXAlignment = Enum.TextXAlignment.Left })
+	local jl = txt(p, "", UDim2.new(0.5, -10, 1, -36), UDim2.new(0.5, 0, 0, 30), { TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, BackgroundTransparency = 0, BackgroundColor3 = Color3.fromRGB(250, 250, 240) })
+	return function()
+		nightL.Text = string.format("NUIT %d — %s", W:GetAttribute("Night") or 1, ({ Night = "en cours", Summary = "bilan", Intro = "préparation" })[W:GetAttribute("Phase") or ""] or tostring(W:GetAttribute("Phase") or ""))
+		clockL.Text = string.format("Heure : %s    Argent : %d $", W:GetAttribute("Clock") or "--:--", W:GetAttribute("Money") or 0)
+		local sec = W:GetAttribute("Security") or 100
+		secFill.Size = UDim2.fromScale(math.clamp(sec / 100, 0, 1), 1)
+		secFill.BackgroundColor3 = sec &gt; 60 and Color3.fromRGB(60, 180, 60) or (sec &gt; 30 and Color3.fromRGB(230, 170, 30) or Color3.fromRGB(210, 50, 40))
+		secL.Text = string.format("%d / 100", sec)
+		for r, b in pairs(roleBtns) do
+			local who = roleHolders(r)
+			b.Text = string.format("%s : %s", Config.RoleNames[r], who and who.DisplayName or "libre")
+			b.BackgroundColor3 = (who == Players.LocalPlayer) and Color3.fromRGB(190, 235, 190) or BEIGE
+		end
+		jl.Text = #journal &gt; 0 and table.concat(journal, "\n") or "(rien à signaler)"
+	end
+end
+
+local function tabInventory(p)
+	local t = txt(p, "", UDim2.new(1, -20, 1, -12), UDim2.fromOffset(10, 6), { TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Font = Enum.Font.Code })
+	return function()
+		local lines = { "CUISINE — INGRÉDIENTS" }
+		for _, id in ipairs(Config.IngredientOrder) do
+			local n = W:GetAttribute("Stock_" .. id) or 0
+			table.insert(lines, string.format("  %-14s %-22s %d", Config.Ingredients[id].Name, string.rep("■", math.min(n, 20)), n))
+		end
+		table.insert(lines, "\nOUTILS ANTI-MONSTRES")
+		for _, id in ipairs({ "Salt", "Bell", "Lamp" }) do
+			local n = W:GetAttribute("Stock_" .. id) or 0
+			table.insert(lines, string.format("  %-14s %-22s %d", ToolData.Tools[id].Name, string.rep("■", math.min(n, 20)), n))
+		end
+		table.insert(lines, "\nTéléphone : illimité")
+		table.insert(lines, "\nRECETTES")
+		for _, id in ipairs(Config.MenuOrder) do
+			local r = Config.Menu[id]
+			table.insert(lines, string.format("  %-13s pâte %d · fromage %d · champignons %d", r.Name, r.Dough or 0, r.Cheese or 0, r.Mushroom or 0))
+		end
+		t.Text = table.concat(lines, "\n")
+	end
+end
+
+local function tabOrders(p)
+	local head = txt(p, "", UDim2.new(1, -10, 0, 22), UDim2.fromOffset(8, 4), { Font = Enum.Font.SourceSansBold, TextXAlignment = Enum.TextXAlignment.Left })
+	local l = listFrame(p, UDim2.new(1, -10, 1, -34), UDim2.fromOffset(5, 28))
+	return function()
+		head.Text = string.format("%d commande(s) en cours", #orders)
+		clearList(l)
+		if #orders == 0 then
+			txt(l, "Aucune commande. Les clients commandent depuis leur chambre.", UDim2.new(1, 0, 0, 24), nil, { TextXAlignment = Enum.TextXAlignment.Left })
+		end
+		for _, o in ipairs(orders) do
+			local st = ({ Pending = "À préparer", Cooking = "En cuisson", Ready = "Au passe-plat", Carried = "En livraison" })[o.State] or o.State
+			local row = UIKit.frame(l, UDim2.new(1, -8, 0, 30), nil, Color3.fromRGB(245, 245, 235))
+			txt(row, string.format("Chambre %s — %s", tostring(o.Number), o.PizzaName), UDim2.new(0.6, 0, 1, 0), UDim2.fromOffset(6, 0), { TextXAlignment = Enum.TextXAlignment.Left })
+			txt(row, st, UDim2.new(0.4, -8, 1, 0), UDim2.fromScale(0.6, 0), { TextColor3 = Color3.fromRGB(0, 70, 170), TextXAlignment = Enum.TextXAlignment.Right })
+		end
+	end
+end
+
+local function tabParcels(p)
+	local msg = txt(p, "Les colis arrivent devant le local PC après quelques secondes.", UDim2.new(1, -10, 0, 22), UDim2.new(0, 5, 1, -24), { TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left })
+	local head = txt(p, "", UDim2.new(1, -10, 0, 22), UDim2.fromOffset(8, 2), { Font = Enum.Font.SourceSansBold, TextXAlignment = Enum.TextXAlignment.Left })
+	local l = listFrame(p, UDim2.new(1, -10, 1, -54), UDim2.fromOffset(5, 26))
+	return function()
+		head.Text = string.format("Solde : %d $", W:GetAttribute("Money") or 0)
+		clearList(l)
+		local items = {}
+		for _, id in ipairs(Config.IngredientOrder) do
+			local d = Config.Ingredients[id]
+			table.insert(items, { id, d.Name, d.Price, d.Pack })
+		end
+		for _, id in ipairs({ "Salt", "Bell", "Lamp" }) do
+			local t = ToolData.Tools[id]
+			table.insert(items, { id, t.Name, t.Price, t.Pack })
+		end
+		for _, it in ipairs(items) do
+			local row = UIKit.frame(l, UDim2.new(1, -8, 0, 34), nil, Color3.fromRGB(245, 245, 235))
+			txt(row, string.format("%s ×%d   (stock : %d)", it[2], it[4], W:GetAttribute("Stock_" .. it[1]) or 0), UDim2.new(1, -150, 1, 0), UDim2.fromOffset(6, 0), { TextXAlignment = Enum.TextXAlignment.Left })
+			xpButton(row, it[3] .. " $  Acheter", UDim2.fromOffset(130, 26), function()
+				buy("Item", it[1], msg)
+			end, UDim2.new(1, -136, 0, 4))
+		end
+	end
+end
+
+local function tabUpgrades(p)
+	local msg = txt(p, "", UDim2.new(1, -10, 0, 22), UDim2.new(0, 5, 1, -24), { TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left })
+	local head = txt(p, "", UDim2.new(1, -10, 0, 22), UDim2.fromOffset(8, 2), { Font = Enum.Font.SourceSansBold, TextXAlignment = Enum.TextXAlignment.Left })
+	local l = listFrame(p, UDim2.new(1, -10, 1, -54), UDim2.fromOffset(5, 26))
+	return function()
+		head.Text = string.format("Solde : %d $", W:GetAttribute("Money") or 0)
+		clearList(l)
+		for _, u in ipairs(ToolData.Upgrades) do
+			local lvl = W:GetAttribute("Upg_" .. u.Id) or 0
+			local row = UIKit.frame(l, UDim2.new(1, -8, 0, 54), nil, Color3.fromRGB(245, 245, 235))
+			txt(row, string.format("%s  [%d/%d]\n%s", u.Name, lvl, u.Max, u.Desc), UDim2.new(1, -150, 1, 0), UDim2.fromOffset(6, 0), { TextXAlignment = Enum.TextXAlignment.Left, TextSize = 14 })
+			xpButton(row, lvl &gt;= u.Max and "MAX" or (u.Costs[lvl + 1] .. " $  Installer"), UDim2.fromOffset(130, 30), function()
+				if lvl &lt; u.Max then
+					buy("Upgrade", u.Id, msg)
+				end
+			end, UDim2.new(1, -136, 0, 12))
+		end
+	end
+end
+
+local function tabRegistry(p)
+	local info = txt(p, "", UDim2.new(0.5, -14, 0, 150), UDim2.fromOffset(10, 8), { TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top })
+	local act = Net.Event("ReceptionAction")
+	xpButton(p, "Accepter (donner une chambre)", UDim2.new(0.5, -20, 0, 34), function()
+		act:FireServer("Accept")
+	end, UDim2.fromOffset(10, 166)).BackgroundColor3 = Color3.fromRGB(190, 235, 190)
+	xpButton(p, "Demander le ticket de bus", UDim2.new(0.5, -20, 0, 34), function()
+		act:FireServer("Ticket")
+	end, UDim2.fromOffset(10, 206))
+	xpButton(p, "Refuser le client", UDim2.new(0.5, -20, 0, 34), function()
+		act:FireServer("Refuse")
+	end, UDim2.fromOffset(10, 246)).BackgroundColor3 = Color3.fromRGB(240, 190, 190)
+	txt(p, "REGISTRE DES CHAMBRES", UDim2.new(0.5, -10, 0, 20), UDim2.new(0.5, 0, 0, 8), { TextSize = 14, Font = Enum.Font.SourceSansBold, TextXAlignment = Enum.TextXAlignment.Left })
+	local l = listFrame(p, UDim2.new(0.5, -10, 1, -36), UDim2.new(0.5, 0, 0, 30))
+	return function()
+		local parts = {}
+		if sheet.Present then
+			table.insert(parts, "Client : " .. tostring(sheet.Name))
+			table.insert(parts, "Bagage : " .. tostring(sheet.Bag or "?"))
+			if sheet.TicketAsked then
+				table.insert(parts, "Ticket de bus : " .. (sheet.Ticket and "présenté" or "AUCUN"))
+			end
+			if sheet.Pref then
+				table.insert(parts, "Voudrait la chambre " .. tostring(sheet.Pref))
+			end
+			if sheet.Regular then
+				table.insert(parts, "★ Habitué")
+			end
+			if sheet.Cue then
+				table.insert(parts, "(" .. tostring(sheet.Cue) .. ")")
+			end
+			if sheet.Line then
+				table.insert(parts, "« " .. tostring(sheet.Line) .. " »")
+			end
+		else
+			table.insert(parts, "Personne au comptoir.")
+		end
+		table.insert(parts, string.format("\nChambres libres : %s — File d'attente : %s", tostring(sheet.Free or "?"), tostring(sheet.Queue or 0)))
+		info.Text = table.concat(parts, "\n")
+		clearList(l)
+		for _, r in ipairs(sheet.Registry or {}) do
+			local row = UIKit.frame(l, UDim2.new(1, -8, 0, 26), nil, Color3.fromRGB(245, 245, 235))
+			txt(row, string.format("Chambre %s : %s", tostring(r.Number), r.Name or "libre"), UDim2.new(1, -8, 1, 0), UDim2.fromOffset(6, 0), { TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = r.Name and BLACK or Color3.fromRGB(120, 120, 110) })
+		end
+	end
+end
+
+local TABS = {
+	{ "Tableau de bord", tabDashboard }, { "Inventaire", tabInventory }, { "Commandes", tabOrders },
+	{ "Colis", tabParcels }, { "Améliorations", tabUpgrades }, { "Registre", tabRegistry },
+}
+
+
+---------------------------------------------------------------------------
+-- Ouverture du PC (interface ultra réaliste : BIOS, boot, login, bureau, CRT)
+---------------------------------------------------------------------------
+local pcOpen = false
+local booted = false -- le grand démarrage (BIOS + logo + login) n'est joué qu'une fois par session
+
+local TB = 40 -- hauteur barre des tâches
+local TITLE = 30 -- hauteur barre de titre
+local MENUH = 20
+local STATUSH = 22
+local C_TASK_A, C_TASK_B = Color3.fromRGB(63, 140, 248), Color3.fromRGB(18, 78, 214)
+local C_BORDER = Color3.fromRGB(0, 60, 220)
+local C_GRAY = Color3.fromRGB(172, 168, 153)
+local FULL = UDim2.fromScale(1, 1)
+
+local function seq(points)
+	local k = {}
+	for _, p in ipairs(points) do
+		table.insert(k, ColorSequenceKeypoint.new(p[1], p[2]))
+	end
+	return ColorSequence.new(k)
+end
+local function stroke(o, color, th, tr)
+	return UIKit.new("UIStroke", { Color = color, Thickness = th or 1, Transparency = tr or 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, o)
+end
+local function fade(o, a, b, rot)
+	return UIKit.new("UIGradient", { Transparency = NumberSequence.new(a, b), Rotation = rot or 0 }, o)
+end
+local TITLE_ON = seq({ { 0, Color3.fromRGB(88, 160, 255) }, { 0.08, Color3.fromRGB(9, 115, 248) }, { 0.5, Color3.fromRGB(0, 84, 227) }, { 0.9, Color3.fromRGB(0, 70, 208) }, { 1, Color3.fromRGB(0, 50, 168) } })
+local TITLE_OFF = seq({ { 0, Color3.fromRGB(190, 205, 245) }, { 0.1, Color3.fromRGB(150, 172, 232) }, { 1, Color3.fromRGB(118, 146, 220) } })
+
+-- drapeau à 4 carreaux
+local function flag(parent, size, pos, z)
+	local f = UIKit.frame(parent, UDim2.fromOffset(size, size), pos, BLACK, 1, { ZIndex = z or 1, Rotation = -6 })
+	local cols = { Color3.fromRGB(245, 85, 45), Color3.fromRGB(120, 200, 45), Color3.fromRGB(35, 140, 245), Color3.fromRGB(255, 205, 25) }
+	local s = size * 0.47
+	for i = 1, 4 do
+		local x, y = (i - 1) % 2, math.floor((i - 1) / 2)
+		local q = UIKit.frame(f, UDim2.fromOffset(s, s), UDim2.fromOffset(x * (s + size * 0.06), y * (s + size * 0.06)), cols[i], 0, { ZIndex = z or 1 })
+		corner(q, UDim.new(0.18, 0))
+		grad(q, WHITE, Color3.fromRGB(190, 190, 190), 45)
+	end
+	return f
+end
+
+-- tuile d'icône (dégradé + emoji)
+local function iconTile(parent, glyph, c1, c2, size, pos, z)
+	local t = UIKit.frame(parent, UDim2.fromOffset(size, size), pos, c1, 0, { ZIndex = z or 1 })
+	corner(t, UDim.new(0.2, 0))
+	grad(t, c1, c2, 90)
+	stroke(t, WHITE, 1, 0.45)
+	txt(t, glyph, UDim2.fromScale(1, 1), nil, { TextSize = math.floor(size * 0.62), TextColor3 = WHITE, ZIndex = (z or 1) + 1, TextStrokeTransparency = 0.7 })
+	return t
+end
+
+local function open(startApp)
+	if pcOpen then
+		if startApp and UIKit.PCLaunch then
+			UIKit.PCLaunch(startApp)
+		end
+		return
+	end
+	local m = UIKit.modal("PC", 1, 1, "")
+	m.Frame.Visible = false
+	local gui = UIKit.gui("PCDesktop", 31)
+	pcOpen = true
+	local alive = true
+	local windows, refreshers = {}, {}
+	local conns = {}
+	m.OnClose = function()
+		alive = false
+		pcOpen = false
+		notifyHook = nil
+		UIKit.PCHost = nil
+		UIKit.PCLaunch = nil
+		for _, c in ipairs(conns) do
+			c:Disconnect()
+		end
+		gui:Destroy()
+	end
+
+	-----------------------------------------------------------------------
+	-- Moniteur CRT beige
+	-----------------------------------------------------------------------
+	local backdrop = UIKit.frame(gui, FULL, nil, Color3.fromRGB(8, 8, 10), 0.1)
+	grad(backdrop, Color3.fromRGB(40, 36, 32), Color3.fromRGB(6, 6, 8), 90)
+	local monitor = UIKit.frame(gui, UDim2.fromScale(0.96, 0.96), UDim2.fromScale(0.5, 0.5), Color3.fromRGB(214, 208, 186), 0, { AnchorPoint = Vector2.new(0.5, 0.5) })
+	UIKit.new("UIAspectRatioConstraint", { AspectRatio = 1.3 }, monitor)
+	corner(monitor, UDim.new(0, 30))
+	stroke(monitor, Color3.fromRGB(96, 90, 76), 5)
+	grad(monitor, Color3.fromRGB(232, 227, 207), Color3.fromRGB(176, 170, 148), 90)
+	-- reflet plastique sur le haut du boîtier
+	local sheen = UIKit.frame(monitor, UDim2.fromScale(0.9, 0.02), UDim2.fromScale(0.05, 0.008), WHITE, 0.55)
+	corner(sheen, UDim.new(1, 0))
+	fade(sheen, 1, 0.3, 0)
+	-- cadre intérieur (lunette) du tube
+	local bezel = UIKit.frame(monitor, UDim2.fromScale(0.955, 0.875), UDim2.fromScale(0.0225, 0.022), Color3.fromRGB(150, 144, 124))
+	corner(bezel, UDim.new(0, 24))
+	grad(bezel, Color3.fromRGB(120, 115, 98), Color3.fromRGB(176, 170, 150), 90)
+	stroke(bezel, Color3.fromRGB(70, 66, 56), 2)
+	local screenFrame = UIKit.frame(monitor, UDim2.fromScale(0.93, 0.85), UDim2.fromScale(0.035, 0.035), BLACK, 0, { ClipsDescendants = true })
+	corner(screenFrame, UDim.new(0, 16))
+	stroke(screenFrame, Color3.fromRGB(30, 28, 24), 6)
+	-- l'image elle-même (peut s'écraser comme un vieux tube cathodique)
+	local scr = UIKit.frame(screenFrame, FULL, UDim2.fromScale(0.5, 0.5), BLACK, 0, { AnchorPoint = Vector2.new(0.5, 0.5), ClipsDescendants = true })
+
+	-- panneau de commandes
+	txt(monitor, "TERMINUS", UDim2.fromScale(0.2, 0.04), UDim2.fromScale(0.06, 0.9), { TextColor3 = Color3.fromRGB(70, 68, 60), TextSize = 20, Font = Enum.Font.SourceSansBold, TextXAlignment = Enum.TextXAlignment.Left })
+	txt(monitor, "TM-1987C  •  COLOR DISPLAY", UDim2.fromScale(0.3, 0.03), UDim2.fromScale(0.06, 0.94), { TextColor3 = Color3.fromRGB(110, 106, 94), TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left })
+	for i = 1, 9 do
+		local v = UIKit.frame(monitor, UDim2.fromScale(0.024, 0.008), UDim2.fromScale(0.36 + (i - 1) * 0.03, 0.925), Color3.fromRGB(96, 92, 80))
+		corner(v, UDim.new(1, 0))
+		UIKit.frame(monitor, UDim2.fromScale(0.024, 0.003), UDim2.fromScale(0.36 + (i - 1) * 0.03, 0.936), WHITE, 0.6)
+	end
+	for i = 1, 2 do
+		local knob = UIKit.frame(monitor, UDim2.fromOffset(18, 18), UDim2.fromScale(0.68 + (i - 1) * 0.035, 0.92), Color3.fromRGB(190, 184, 164))
+		corner(knob, UDim.new(1, 0))
+		stroke(knob, Color3.fromRGB(110, 104, 88), 2)
+		grad(knob, WHITE, Color3.fromRGB(160, 154, 134), 45)
+	end
+	local led = UIKit.frame(monitor, UDim2.fromOffset(9, 9), UDim2.fromScale(0.83, 0.932), Color3.fromRGB(70, 255, 70))
+	corner(led, UDim.new(1, 0))
+	stroke(led, Color3.fromRGB(30, 90, 30), 1)
+	local power = UIKit.new("TextButton", { Size = UDim2.fromOffset(36, 26), Position = UDim2.fromScale(0.88, 0.92), BackgroundColor3 = Color3.fromRGB(196, 190, 170), BorderSizePixel = 0, Text = "⏻", Font = FONT, TextSize = 18, TextColor3 = Color3.fromRGB(50, 48, 42), AutoButtonColor = true }, monitor)
+	corner(power, UDim.new(0, 5))
+	stroke(power, Color3.fromRGB(110, 104, 88), 2)
+	grad(power, WHITE, Color3.fromRGB(170, 164, 144), 90)
+
+	-----------------------------------------------------------------------
+	-- Effets CRT (au-dessus de tout)
+	-----------------------------------------------------------------------
+	local crt = UIKit.frame(screenFrame, FULL, nil, BLACK, 1, { ZIndex = 500 })
+	local lines = UIKit.frame(crt, FULL, nil, BLACK, 1, { ZIndex = 500 })
+	for i = 0, 179 do
+		UIKit.frame(lines, UDim2.new(1, 0, 0, 1), UDim2.fromScale(0, i / 180), BLACK, 0.86, { ZIndex = 500 })
+	end
+	local function vig(size, pos, rot, a)
+		local v = UIKit.frame(crt, size, pos, BLACK, 0, { ZIndex = 501 })
+		fade(v, a, 1, rot)
+	end
+	vig(UDim2.fromScale(0.13, 1), UDim2.fromScale(0, 0), 0, 0.35)
+	vig(UDim2.fromScale(0.13, 1), UDim2.fromScale(0.87, 0), 180, 0.35)
+	vig(UDim2.fromScale(1, 0.16), UDim2.fromScale(0, 0), 90, 0.4)
+	vig(UDim2.fromScale(1, 0.16), UDim2.fromScale(0, 0.84), 270, 0.4)
+	local glare = UIKit.frame(crt, UDim2.fromScale(0.7, 0.55), UDim2.fromScale(-0.08, -0.06), WHITE, 0, { ZIndex = 502 })
+	fade(glare, 0.93, 1, 40)
+	local roll = UIKit.frame(crt, UDim2.fromScale(1, 0.16), UDim2.fromScale(0, -0.2), WHITE, 0, { ZIndex = 503 })
+	UIKit.new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.945), NumberSequenceKeypoint.new(1, 1) }), Rotation = 90 }, roll)
+	TweenService:Create(roll, TweenInfo.new(6.5, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1), { Position = UDim2.fromScale(0, 1.05) }):Play()
+	local flick = UIKit.frame(crt, FULL, nil, WHITE, 0.985, { ZIndex = 504 })
+	task.spawn(function()
+		while alive do
+			flick.BackgroundTransparency = 0.972 + math.random() * 0.026
+			if math.random() &lt; 0.02 then
+				flick.BackgroundTransparency = 0.94
+			end
+			task.wait(0.06)
+		end
+	end)
+
+	-----------------------------------------------------------------------
+	-- Cadre d'écran : bureau + démarrage
+	-----------------------------------------------------------------------
+	local desk = UIKit.frame(scr, FULL, nil, Color3.fromRGB(58, 110, 205), 0, { Visible = false })
+	local deskBtn = UIKit.new("TextButton", { Size = FULL, BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 1 }, desk)
+
+	-- fond d'écran façon « colline verdoyante »
+	local sky = UIKit.frame(deskBtn, FULL, nil, Color3.fromRGB(70, 140, 235), 0, { ZIndex = 1 })
+	local skyG = grad(sky, Color3.fromRGB(32, 92, 214), Color3.fromRGB(196, 227, 252), 90)
+	local cloudFrames = {}
+	for _, c in ipairs({ { 0.1, 0.12, 0.22, 0.07 }, { 0.3, 0.2, 0.28, 0.08 }, { 0.58, 0.08, 0.3, 0.09 }, { 0.78, 0.22, 0.2, 0.06 }, { 0.45, 0.32, 0.18, 0.05 } }) do
+		local cl = UIKit.frame(sky, UDim2.fromScale(c[3], c[4]), UDim2.fromScale(c[1], c[2]), WHITE, 0.3, { ZIndex = 2 })
+		corner(cl, UDim.new(1, 0))
+		fade(cl, 0.2, 0.65, 90)
+		table.insert(cloudFrames, cl)
+	end
+	local hillB = UIKit.frame(sky, UDim2.fromScale(2, 1.2), UDim2.fromScale(-0.7, 0.72), Color3.fromRGB(70, 150, 40), 0, { ZIndex = 3 })
+	corner(hillB, UDim.new(0.5, 0))
+	local hillBG = grad(hillB, Color3.fromRGB(110, 190, 60), Color3.fromRGB(40, 110, 25), 90)
+	local hillF = UIKit.frame(sky, UDim2.fromScale(1.9, 1.3), UDim2.fromScale(-0.05, 0.78), Color3.fromRGB(100, 185, 50), 0, { ZIndex = 4 })
+	corner(hillF, UDim.new(0.5, 0))
+	local hillFG = grad(hillF, Color3.fromRGB(138, 214, 70), Color3.fromRGB(52, 128, 30), 90)
+	local function rgb(t)
+		return Color3.fromRGB(t[1], t[2], t[3])
+	end
+	local WALLS = {
+		{ { 32, 92, 214 }, { 196, 227, 252 }, { 110, 190, 60 }, { 40, 110, 25 }, { 138, 214, 70 }, { 52, 128, 30 }, true },
+		{ { 4, 8, 32 }, { 44, 56, 120 }, { 22, 54, 40 }, { 6, 20, 14 }, { 28, 70, 48 }, { 8, 26, 18 }, false },
+		{ { 20, 0, 8 }, { 200, 56, 30 }, { 70, 14, 10 }, { 14, 0, 0 }, { 96, 22, 14 }, { 20, 0, 0 }, true },
+	}
+	local function setWall(i)
+		local wl = WALLS[i]
+		skyG.Color = ColorSequence.new(rgb(wl[1]), rgb(wl[2]))
+		hillBG.Color = ColorSequence.new(rgb(wl[3]), rgb(wl[4]))
+		hillFG.Color = ColorSequence.new(rgb(wl[5]), rgb(wl[6]))
+		for _, cf in ipairs(cloudFrames) do
+			cf.Visible = wl[7]
+		end
+	end
+
+	local scrSize = function()
+		local s = scr.AbsoluteSize
+		if s.X &lt; 100 then
+			s = Vector2.new(1000, 640)
+		end
+		return s
+	end
+
+	-- barre des tâches
+	local taskbar = UIKit.frame(desk, UDim2.new(1, 0, 0, TB), UDim2.new(0, 0, 1, -TB), C_TASK_B, 0, { ZIndex = 50 })
+	UIKit.new("UIGradient", { Color = seq({ { 0, Color3.fromRGB(112, 170, 255) }, { 0.06, C_TASK_A }, { 0.5, Color3.fromRGB(36, 100, 232) }, { 0.9, C_TASK_B }, { 1, Color3.fromRGB(10, 56, 170) } }), Rotation = 90 }, taskbar)
+	local startBtn = UIKit.new("TextButton", { Size = UDim2.fromOffset(126, TB), BackgroundColor3 = Color3.fromRGB(56, 170, 56), BorderSizePixel = 0, Text = "", ZIndex = 51, AutoButtonColor = false }, taskbar)
+	corner(startBtn, UDim.new(0, 14))
+	local startGrad = UIKit.new("UIGradient", { Color = seq({ { 0, Color3.fromRGB(150, 230, 120) }, { 0.15, Color3.fromRGB(84, 190, 60) }, { 0.8, Color3.fromRGB(52, 150, 38) }, { 1, Color3.fromRGB(34, 110, 26) } }), Rotation = 90 }, startBtn)
+	flag(startBtn, 22, UDim2.fromOffset(12, 9), 53)
+	txt(startBtn, "démarrer", UDim2.new(1, -40, 1, 0), UDim2.fromOffset(38, 0), { Font = Enum.Font.SourceSansBold, TextSize = 26, TextColor3 = WHITE, TextStrokeColor3 = Color3.fromRGB(20, 80, 20), TextStrokeTransparency = 0.35, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 53 })
+	local tray = UIKit.frame(taskbar, UDim2.fromOffset(230, TB), UDim2.new(1, -230, 0, 0), Color3.fromRGB(16, 140, 236), 0, { ZIndex = 51 })
+	UIKit.new("UIGradient", { Color = seq({ { 0, Color3.fromRGB(70, 190, 250) }, { 0.1, Color3.fromRGB(18, 150, 240) }, { 0.9, Color3.fromRGB(12, 120, 226) }, { 1, Color3.fromRGB(8, 90, 200) } }), Rotation = 90 }, tray)
+	UIKit.frame(tray, UDim2.new(0, 2, 1, 0), nil, Color3.fromRGB(10, 70, 180), 0, { ZIndex = 52 })
+	txt(tray, "🔊  🛡", UDim2.fromOffset(60, TB), UDim2.fromOffset(8, 0), { TextColor3 = WHITE, TextSize = 16, ZIndex = 52 })
+	local money = txt(tray, "", UDim2.fromOffset(70, TB), UDim2.fromOffset(66, 0), { TextColor3 = Color3.fromRGB(255, 240, 150), TextSize = 15, Font = Enum.Font.SourceSansBold, ZIndex = 52 })
+	local clock = txt(tray, "", UDim2.fromOffset(84, TB), UDim2.new(1, -90, 0, 0), { TextColor3 = WHITE, TextSize = 16, ZIndex = 52 })
+	local tasks = UIKit.frame(taskbar, UDim2.new(1, -(126 + 230 + 16 + 106), 1, -8), UDim2.fromOffset(240, 4), BLACK, 1, { ZIndex = 51 })
+	UIKit.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 4) }, tasks)
+	local winLayer = UIKit.frame(desk, UDim2.new(1, 0, 1, -TB), nil, BLACK, 1, { ZIndex = 8 })
+	local topZ = 10
+	local activeWin = nil
+
+	-----------------------------------------------------------------------
+	-- Pop-up menus, boîtes de dialogue, bulles
+	-----------------------------------------------------------------------
+	local popupCatcher = nil
+	local function closePopup()
+		if popupCatcher then
+			popupCatcher:Destroy()
+			popupCatcher = nil
+		end
+	end
+	local function popup(items, x, y)
+		closePopup()
+		local catcher = UIKit.new("TextButton", { Size = FULL, BackgroundTransparency = 1, Text = "", ZIndex = 70, AutoButtonColor = false }, desk)
+		popupCatcher = catcher
+		catcher.MouseButton1Click:Connect(closePopup)
+		catcher.MouseButton2Click:Connect(closePopup)
+		local mw, h = 210, 6
+		for _, it in ipairs(items) do
+			h += (it == "-") and 8 or 24
+		end
+		local s = scrSize()
+		local px, py = math.max(0, math.min(x, s.X - mw - 4)), math.max(0, math.min(y, s.Y - h - TB - 2))
+		UIKit.frame(catcher, UDim2.fromOffset(mw, h), UDim2.fromOffset(px + 3, py + 3), BLACK, 0.75, { ZIndex = 70 })
+		local f = UIKit.frame(catcher, UDim2.fromOffset(mw, h), UDim2.fromOffset(px, py), WHITE, 0, { ZIndex = 71 })
+		stroke(f, Color3.fromRGB(150, 146, 130), 1)
+		local y0 = 3
+		for _, it in ipairs(items) do
+			if it == "-" then
+				UIKit.frame(f, UDim2.new(1, -12, 0, 1), UDim2.fromOffset(6, y0 + 3), Color3.fromRGB(200, 198, 190), 0, { ZIndex = 72 })
+				y0 += 8
+			else
+				local b = UIKit.new("TextButton", { Size = UDim2.new(1, -4, 0, 24), Position = UDim2.fromOffset(2, y0), BackgroundColor3 = Color3.fromRGB(49, 106, 197), BackgroundTransparency = 1, BorderSizePixel = 0, Text = "   " .. it[1], Font = FONT, TextSize = 16, TextColor3 = it[3] and Color3.fromRGB(150, 148, 140) or BLACK, TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false, ZIndex = 72 }, f)
+				b.MouseEnter:Connect(function()
+					if not it[3] then
+						b.BackgroundTransparency = 0
+						b.TextColor3 = WHITE
+					end
+				end)
+				b.MouseLeave:Connect(function()
+					b.BackgroundTransparency = 1
+					b.TextColor3 = it[3] and Color3.fromRGB(150, 148, 140) or BLACK
+				end)
+				b.MouseButton1Click:Connect(function()
+					closePopup()
+					if not it[3] and it[2] then
+						it[2]()
+					end
+				end)
+				y0 += 24
+			end
+		end
+	end
+
+	-- barre de titre (commune aux fenêtres et aux dialogues)
+	local function titleBarOf(f, title, icon)
+		local bar = UIKit.frame(f, UDim2.new(1, 0, 0, TITLE), nil, C_BORDER, 0, { ZIndex = 2 })
+		local g = UIKit.new("UIGradient", { Color = TITLE_ON, Rotation = 90 }, bar)
+		local ic = txt(bar, icon, UDim2.fromOffset(22, TITLE), UDim2.fromOffset(6, 0), { TextSize = 17, ZIndex = 3 })
+		local tl = txt(bar, title, UDim2.new(1, -120, 1, 0), UDim2.fromOffset(30, 0), { TextColor3 = WHITE, Font = Enum.Font.SourceSansBold, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left, TextStrokeColor3 = Color3.fromRGB(0, 30, 120), TextStrokeTransparency = 0.5, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
+		return bar, g, tl
+	end
+	local function winBtn(bar, xoff, color, kind, cb)
+		local b = UIKit.new("TextButton", { Size = UDim2.fromOffset(22, 22), Position = UDim2.new(1, xoff, 0, 4), BackgroundColor3 = color, BorderSizePixel = 0, Text = kind == "x" and "X" or "", Font = Enum.Font.SourceSansBold, TextSize = 16, TextColor3 = WHITE, AutoButtonColor = true, ZIndex = 4 }, bar)
+		corner(b, UDim.new(0, 4))
+		stroke(b, WHITE, 1, 0.1)
+		grad(b, Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 170, 170), 90)
+		if kind == "min" then
+			UIKit.frame(b, UDim2.fromOffset(9, 3), UDim2.fromOffset(6, 13), WHITE, 0, { ZIndex = 5 })
+		elseif kind == "max" then
+			local sq = UIKit.frame(b, UDim2.fromOffset(11, 10), UDim2.fromOffset(5, 5), WHITE, 1, { ZIndex = 5 })
+			stroke(sq, WHITE, 2)
+		end
+		b.MouseButton1Click:Connect(cb)
+		return b
+	end
+
+	local function msgBox(title, text, kind, nonmodal)
+		closePopup()
+		local blocker
+		if nonmodal then
+			blocker = UIKit.frame(desk, FULL, nil, BLACK, 1, { ZIndex = 80 })
+		else
+			blocker = UIKit.new("TextButton", { Size = FULL, BackgroundTransparency = 0.8, BackgroundColor3 = BLACK, Text = "", AutoButtonColor = false, ZIndex = 80 }, desk)
+		end
+		local f = UIKit.frame(blocker, UDim2.fromOffset(400, 160), UDim2.fromScale(0.5, 0.45), BEIGE, 0, { AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 81, ClipsDescendants = true })
+		corner(f, UDim.new(0, 8))
+		stroke(f, C_BORDER, 3)
+		local bar = titleBarOf(f, title, "")
+		winBtn(bar, -28, Color3.fromRGB(214, 74, 42), "x", function()
+			blocker:Destroy()
+		end)
+		local colr, glyph = Color3.fromRGB(40, 110, 220), "i"
+		if kind == "err" then
+			colr, glyph = Color3.fromRGB(210, 40, 30), "X"
+		elseif kind == "warn" then
+			colr, glyph = Color3.fromRGB(235, 175, 20), "!"
+		end
+		local ic = UIKit.frame(f, UDim2.fromOffset(40, 40), UDim2.fromOffset(18, 48), colr, 0, { ZIndex = 82 })
+		corner(ic, UDim.new(1, 0))
+		stroke(ic, WHITE, 2)
+		grad(ic, WHITE, Color3.fromRGB(150, 150, 150), 90)
+		txt(ic, glyph, UDim2.fromScale(1, 1), nil, { TextColor3 = WHITE, Font = Enum.Font.SourceSansBold, TextSize = 28, ZIndex = 83 })
+		txt(f, text, UDim2.new(1, -90, 0, 60), UDim2.fromOffset(72, 40), { TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 82 })
+		local ok = xpButton(f, "OK", UDim2.fromOffset(90, 26), function()
+			blocker:Destroy()
+		end, UDim2.new(0.5, -45, 1, -38))
+		ok.ZIndex = 82
+	end
+	local function na()
+		msgBox("Terminus-OS", "Cette commande n'est pas disponible sur ce poste.", "warn")
+	end
+	local function about()
+		msgBox("À propos de Terminus-OS", "Terminus-OS Professional\nVersion 1.987 (Build 2600)\nProcesseur 386DX-33 MHz — 4 Mo de mémoire vive\nCopyright © 1987 Terminus Systems Inc.", "info")
+	end
+
+	local function runDialog()
+		closePopup()
+		local f = UIKit.frame(desk, UDim2.fromOffset(390, 176), UDim2.fromScale(0.28, 0.35), BEIGE, 0, { ZIndex = 75, ClipsDescendants = true })
+		corner(f, UDim.new(0, 8))
+		stroke(f, C_BORDER, 3)
+		local bar = titleBarOf(f, "Exécuter", "▶")
+		winBtn(bar, -28, Color3.fromRGB(214, 74, 42), "x", function()
+			f:Destroy()
+		end)
+		txt(f, "Entrez le nom d'un programme (calc, taskmgr, notepad, cams, cuisine…) et Terminus-OS l'ouvrira.", UDim2.new(1, -90, 0, 50), UDim2.fromOffset(72, 40), { TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 76 })
+		txt(f, "Ouvrir :", UDim2.fromOffset(60, 26), UDim2.fromOffset(12, 98), { TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 76 })
+		local box = UIKit.new("TextBox", { Size = UDim2.new(1, -90, 0, 26), Position = UDim2.fromOffset(72, 98), BackgroundColor3 = WHITE, Text = "", PlaceholderText = "ex : calc", Font = Enum.Font.Code, TextSize = 16, ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = BLACK, ZIndex = 76 }, f)
+		stroke(box, Color3.fromRGB(127, 157, 185), 1)
+		local map = { calc = "calc", calculatrice = "calc", taskmgr = "tasks", taches = "tasks", explorer = "computer", notepad = "notes", cams = "cams", cameras = "cams", cuisine = "kitchen", kitchen = "kitchen", phone = "phone", telephone = "phone", tapes = "tapes", gestion = "gestion", book = "book", livre = "book" }
+		local function go()
+			local q = string.lower(box.Text):gsub("%s", ""):gsub("%.exe$", "")
+			if map[q] then
+				f:Destroy()
+				if UIKit.PCLaunch then
+					UIKit.PCLaunch(map[q])
+				end
+			elseif q == "monstre" or q == "monster" then
+				msgBox("Terminus-OS", "Ils sont déjà dans l'hôtel.", "err")
+			else
+				msgBox(box.Text, "Terminus-OS ne trouve pas '" .. box.Text .. "'. Vérifiez l'orthographe du nom et essayez à nouveau.", "err")
+			end
+		end
+		local ok = xpButton(f, "OK", UDim2.fromOffset(90, 26), go, UDim2.new(1, -200, 1, -36))
+		ok.ZIndex = 76
+		local cancel = xpButton(f, "Annuler", UDim2.fromOffset(90, 26), function()
+			f:Destroy()
+		end, UDim2.new(1, -100, 1, -36))
+		cancel.ZIndex = 76
+		box.FocusLost:Connect(function(enter)
+			if enter then
+				go()
+			end
+		end)
+		box:CaptureFocus()
+	end
+
+	local balloon, balloonToken = nil, 0
+	local function showBalloon(title, text)
+		balloonToken += 1
+		local mine = balloonToken
+		if balloon then
+			balloon:Destroy()
+		end
+		balloon = UIKit.new("TextButton", { Size = UDim2.fromOffset(290, 92), Position = UDim2.new(1, -10, 1, -TB - 12), AnchorPoint = Vector2.new(1, 1), BackgroundColor3 = Color3.fromRGB(255, 255, 225), BorderSizePixel = 0, Text = "", AutoButtonColor = false, ZIndex = 55 }, desk)
+		corner(balloon, UDim.new(0, 9))
+		stroke(balloon, BLACK, 1)
+		local ic = UIKit.frame(balloon, UDim2.fromOffset(20, 20), UDim2.fromOffset(10, 8), Color3.fromRGB(40, 110, 220), 0, { ZIndex = 56 })
+		corner(ic, UDim.new(1, 0))
+		txt(ic, "i", UDim2.fromScale(1, 1), nil, { TextColor3 = WHITE, Font = Enum.Font.SourceSansBold, TextSize = 16, ZIndex = 57 })
+		txt(balloon, title, UDim2.new(1, -60, 0, 22), UDim2.fromOffset(36, 7), { Font = Enum.Font.SourceSansBold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 56 })
+		txt(balloon, text, UDim2.new(1, -20, 1, -36), UDim2.fromOffset(12, 32), { TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 56 })
+		txt(balloon, "X", UDim2.fromOffset(18, 18), UDim2.new(1, -24, 0, 6), { TextSize = 14, TextColor3 = Color3.fromRGB(90, 90, 90), ZIndex = 56 })
+		local b = balloon
+		balloon.MouseButton1Click:Connect(function()
+			b:Destroy()
+			if balloon == b then
+				balloon = nil
+			end
+		end)
+		task.delay(5.5, function()
+			if balloonToken == mine and balloon then
+				balloon:Destroy()
+				balloon = nil
+			end
+		end)
+	end
+	local wake = function() end
+	notifyHook = function(text)
+		wake()
+		if alive and desk.Visible then
+			showBalloon("Réception", text)
+		end
+	end
+
+	-----------------------------------------------------------------------
+	-- Fenêtres
+	-----------------------------------------------------------------------
+	local function paint(w, active)
+		w.TitleGrad.Color = active and TITLE_ON or TITLE_OFF
+		w.Stroke.Color = active and C_BORDER or Color3.fromRGB(122, 150, 223)
+		w.TitleLabel.TextColor3 = active and WHITE or Color3.fromRGB(226, 232, 250)
+		if w.TaskBtn then
+			w.TaskBtn.BackgroundColor3 = active and Color3.fromRGB(28, 84, 208) or Color3.fromRGB(62, 138, 246)
+			w.TaskStroke.Color = active and Color3.fromRGB(10, 40, 140) or Color3.fromRGB(130, 190, 255)
+		end
+	end
+	local function focus(w)
+		topZ += 2
+		w.Frame.ZIndex = topZ
+		activeWin = w
+		for _, o in pairs(windows) do
+			paint(o, o == w)
+		end
+	end
+
+	local function makeWindow(id, title, icon, size, contentColor, onClose, opts)
+		opts = opts or {}
+		if windows[id] then
+			windows[id].Close()
+		end
+		local s = scrSize()
+		local n = #tasks:GetChildren() - 1
+		local startPos = UDim2.fromOffset(60 + 26 * (n % 6), 14 + 22 * (n % 6))
+		local f = UIKit.frame(winLayer, size, startPos, BEIGE, 0, { ClipsDescendants = true })
+		local shadow = UIKit.frame(winLayer, UDim2.fromOffset(0, 0), nil, BLACK, 0.72, { ZIndex = 0 })
+		corner(shadow, UDim.new(0, 10))
+		local function syncShadow()
+			local ap, wp = f.AbsolutePosition, winLayer.AbsolutePosition
+			shadow.Position = UDim2.fromOffset(ap.X - wp.X + 7, ap.Y - wp.Y + 7)
+			shadow.Size = UDim2.fromOffset(f.AbsoluteSize.X, f.AbsoluteSize.Y)
+			shadow.ZIndex = math.max(0, f.ZIndex - 1)
+			shadow.Visible = f.Visible
+		end
+		for _, pr in ipairs({ "AbsolutePosition", "AbsoluteSize", "ZIndex", "Visible" }) do
+			f:GetPropertyChangedSignal(pr):Connect(syncShadow)
+		end
+		local sizeC = UIKit.new("UISizeConstraint", { MaxSize = Vector2.new(s.X - 20, s.Y - TB - 20), MinSize = Vector2.new(260, 160) }, f)
+		corner(f, UDim.new(0, 8))
+		local st = stroke(f, C_BORDER, 3)
+		local titleBar, tg, tl = titleBarOf(f, title, icon)
+		local w = { Frame = f, TitleGrad = tg, Stroke = st, TitleLabel = tl }
+		windows[id] = w
+
+		local taskBtn = UIKit.new("TextButton", { Size = UDim2.fromOffset(160, TB - 10), BackgroundColor3 = Color3.fromRGB(62, 138, 246), BorderSizePixel = 0, Text = icon .. "  " .. title, Font = FONT, TextSize = 15, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, AutoButtonColor = false, ZIndex = 52 }, tasks)
+		corner(taskBtn, UDim.new(0, 5))
+		UIKit.new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 6) }, taskBtn)
+		w.TaskBtn = taskBtn
+		w.TaskStroke = stroke(taskBtn, Color3.fromRGB(130, 190, 255), 1)
+		grad(taskBtn, WHITE, Color3.fromRGB(190, 200, 225), 90)
+		taskBtn.MouseButton1Click:Connect(function()
+			if not f.Visible then
+				f.Visible = true
+				focus(w)
+			elseif activeWin == w then
+				f.Visible = false
+				activeWin = nil
+				paint(w, false)
+			else
+				focus(w)
+			end
+		end)
+
+		local dragging, resizing, startMouse, startPos2, startSize = false, false, nil, nil, nil
+		local maximized, restore = false, nil
+		local function toggleMax()
+			if maximized then
+				maximized = false
+				sizeC.MaxSize = Vector2.new(s.X - 20, s.Y - TB - 20)
+				f.Position, f.Size = restore[1], restore[2]
+			else
+				restore = { f.Position, f.Size }
+				maximized = true
+				sizeC.MaxSize = Vector2.new(4096, 4096)
+				f.Position = UDim2.fromOffset(0, 0)
+				f.Size = FULL
+			end
+		end
+		function w.Close()
+			if windows[id] ~= w then
+				return
+			end
+			windows[id] = nil
+			refreshers[id] = nil
+			if activeWin == w then
+				activeWin = nil
+			end
+			for _, c in ipairs(w.Conns or {}) do
+				c:Disconnect()
+			end
+			f:Destroy()
+			shadow:Destroy()
+			taskBtn:Destroy()
+			if onClose then
+				onClose()
+			end
+		end
+		winBtn(titleBar, -76, Color3.fromRGB(50, 118, 238), "min", function()
+			f.Visible = false
+			if activeWin == w then
+				activeWin = nil
+			end
+			paint(w, false)
+		end)
+		winBtn(titleBar, -52, Color3.fromRGB(50, 118, 238), "max", toggleMax)
+		winBtn(titleBar, -28, Color3.fromRGB(214, 74, 42), "x", w.Close)
+
+		local lastClick = 0
+		titleBar.InputBegan:Connect(function(i)
+			if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+				if os.clock() - lastClick &lt; 0.35 then
+					toggleMax()
+					lastClick = 0
+					return
+				end
+				lastClick = os.clock()
+				focus(w)
+				if not maximized then
+					dragging, startMouse, startPos2 = true, i.Position, f.Position
+				end
+			end
+		end)
+		f.InputBegan:Connect(function(i)
+			if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+				if activeWin ~= w then
+					focus(w)
+				end
+			end
+		end)
+		w.Conns = {
+			UserInputService.InputChanged:Connect(function(i)
+				if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then
+					return
+				end
+				if dragging then
+					local d = i.Position - startMouse
+					local ny = math.max(-4, startPos2.Y.Offset + d.Y)
+					f.Position = UDim2.new(startPos2.X.Scale, startPos2.X.Offset + d.X, startPos2.Y.Scale, ny)
+				elseif resizing then
+					local d = i.Position - startMouse
+					f.Size = UDim2.new(0, math.max(260, startSize.X + d.X), 0, math.max(160, startSize.Y + d.Y))
+				end
+			end),
+			UserInputService.InputEnded:Connect(function(i)
+				if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+					dragging, resizing = false, false
+				end
+			end),
+		}
+
+		-- menu / contenu / barre d'état
+		local top = TITLE + (opts.menu and MENUH or 0)
+		local bottom = 4 + (opts.status and STATUSH or 0)
+		if opts.menu then
+			local mb = UIKit.frame(f, UDim2.new(1, 0, 0, MENUH), UDim2.fromOffset(0, TITLE), Color3.fromRGB(240, 238, 226), 0, { ZIndex = 2 })
+			UIKit.frame(mb, UDim2.new(1, 0, 0, 1), UDim2.new(0, 0, 1, -1), Color3.fromRGB(200, 198, 186), 0, { ZIndex = 3 })
+			local menus = {
+				{ "Fichier", { { "Actualiser", function() if refreshers[id] then refreshers[id]() end end }, "-", { "Fermer", function() w.Close() end } } },
+				{ "Édition", { { "Copier", na }, { "Coller", na }, "-", { "Tout sélectionner", na } } },
+				{ "Affichage", { { "Actualiser", function() if refreshers[id] then refreshers[id]() end end }, { "Barre d'état", na } } },
+				{ "Outils", { { "Options des dossiers…", na } } },
+				{ "?", { { "À propos de Terminus-OS…", about } } },
+			}
+			local x = 6
+			for _, mdef in ipairs(menus) do
+				local wd = #mdef[1] * 8 + 18
+				local b = UIKit.new("TextButton", { Size = UDim2.fromOffset(wd, MENUH - 2), Position = UDim2.fromOffset(x, 1), BackgroundColor3 = Color3.fromRGB(49, 106, 197), BackgroundTransparency = 1, BorderSizePixel = 0, Text = mdef[1], Font = FONT, TextSize = 15, TextColor3 = BLACK, AutoButtonColor = false, ZIndex = 3 }, mb)
+				b.MouseEnter:Connect(function()
+					b.BackgroundTransparency = 0
+					b.TextColor3 = WHITE
+				end)
+				b.MouseLeave:Connect(function()
+					b.BackgroundTransparency = 1
+					b.TextColor3 = BLACK
+				end)
+				b.MouseButton1Click:Connect(function()
+					local ap, dp = b.AbsolutePosition, desk.AbsolutePosition
+					popup(mdef[2], ap.X - dp.X, ap.Y - dp.Y + b.AbsoluteSize.Y)
+				end)
+				x += wd + 2
+			end
+		end
+		if opts.status then
+			local sb = UIKit.frame(f, UDim2.new(1, 0, 0, STATUSH), UDim2.new(0, 0, 1, -STATUSH), Color3.fromRGB(236, 233, 216), 0, { ZIndex = 2 })
+			UIKit.frame(sb, UDim2.new(1, 0, 0, 1), nil, Color3.fromRGB(200, 198, 186), 0, { ZIndex = 3 })
+			w.Status = txt(sb, "Terminé", UDim2.new(1, -30, 1, 0), UDim2.fromOffset(8, 0), { TextSize = 14, TextColor3 = Color3.fromRGB(60, 60, 55), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
+		end
+		w.Content = UIKit.frame(f, UDim2.new(1, -8, 1, -(top + bottom)), UDim2.fromOffset(4, top), contentColor or WHITE, 0, { ClipsDescendants = true })
+		stroke(w.Content, Color3.fromRGB(145, 167, 180), 1)
+		-- poignée de redimensionnement
+		if opts.menu then
+			local grip = UIKit.new("TextButton", { Size = UDim2.fromOffset(16, 16), Position = UDim2.new(1, -16, 1, -16), BackgroundTransparency = 1, Text = "", ZIndex = 20 }, f)
+			for i = 0, 2 do
+				for j = 0, i do
+					UIKit.frame(grip, UDim2.fromOffset(2, 2), UDim2.fromOffset(12 - j * 4, 12 - (i - j) * 4), Color3.fromRGB(150, 146, 130), 0, { ZIndex = 21 })
+				end
+			end
+			grip.InputBegan:Connect(function(i)
+				if (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) and not maximized then
+					resizing, startMouse, startSize = true, i.Position, f.AbsoluteSize
+				end
+			end)
+		end
+		-- ouverture animée
+		if opts.menu and size.X.Scale &gt; 0 then
+			local final = size
+			f.Size = UDim2.new(final.X.Scale * 0.94, final.X.Offset, final.Y.Scale * 0.94, final.Y.Offset)
+			TweenService:Create(f, TweenInfo.new(0.12, Enum.EasingStyle.Quad), { Size = final }):Play()
+		end
+		return w
+	end
+
+	local function openApp(id, title, icon, size, build, statusFn)
+		if windows[id] then
+			windows[id].Frame.Visible = true
+			focus(windows[id])
+			return
+		end
+		local w = makeWindow(id, title, icon, size, nil, nil, { menu = true, status = true })
+		local r = build(w.Content)
+		refreshers[id] = function()
+			if r then
+				r()
+			end
+			if w.Status then
+				w.Status.Text = statusFn and statusFn() or "Terminé"
+			end
+		end
+		refreshers[id]()
+		focus(w)
+	end
+
+	-- fenêtre à onglets (style XP)
+	local function buildTabs(content)
+		local strip = UIKit.frame(content, UDim2.new(1, 0, 0, 32), nil, Color3.fromRGB(236, 233, 216))
+		local body = UIKit.frame(content, UDim2.new(1, -8, 1, -38), UDim2.fromOffset(4, 34), WHITE)
+		stroke(body, Color3.fromRGB(145, 167, 180), 1)
+		local pages, refs, btns, accents = {}, {}, {}, {}
+		local active = 1
+		local function select(i)
+			active = i
+			for k, pg in pairs(pages) do
+				pg.Visible = (k == i)
+				btns[k].BackgroundColor3 = (k == i) and WHITE or Color3.fromRGB(222, 218, 200)
+				accents[k].Visible = (k == i)
+				btns[k].Position = UDim2.new((k - 1) / #TABS, 3, 0, (k == i) and 2 or 5)
+				btns[k].Size = UDim2.new(1 / #TABS, -4, 0, (k == i) and 30 or 27)
+			end
+			if refs[i] then
+				refs[i]()
+			end
+		end
+		for i, t in ipairs(TABS) do
+			local pg = UIKit.frame(body, FULL, nil, WHITE)
+			pg.Visible = false
+			pages[i] = pg
+			refs[i] = t[2](pg)
+			local b = UIKit.new("TextButton", { Size = UDim2.new(1 / #TABS, -4, 0, 27), Position = UDim2.new((i - 1) / #TABS, 3, 0, 5), BackgroundColor3 = Color3.fromRGB(222, 218, 200), BorderSizePixel = 0, Text = t[1], Font = FONT, TextSize = 15, TextColor3 = BLACK, AutoButtonColor = false, ZIndex = 2 }, strip)
+			corner(b, UDim.new(0, 4))
+			stroke(b, Color3.fromRGB(145, 167, 180), 1)
+			btns[i] = b
+			local ac = UIKit.frame(b, UDim2.new(1, -4, 0, 3), UDim2.fromOffset(2, 0), Color3.fromRGB(255, 190, 40), 0, { ZIndex = 3 })
+			ac.Visible = false
+			accents[i] = ac
+			b.MouseButton1Click:Connect(function()
+				select(i)
+			end)
+		end
+		select(1)
+		return function()
+			if refs[active] then
+				refs[active]()
+			end
+		end
+	end
+
+	-- applications
+	local function appPhone()
+		if UIKit.OpenPhone then
+			UIKit.OpenPhone(0)
+		end
+	end
+	local function appKitchen()
+		if UIKit.OpenKitchen then
+			UIKit.OpenKitchen(1)
+		end
+	end
+	local function appBook()
+		if UIKit.OpenBook then
+			UIKit.OpenBook()
+		end
+	end
+	local function appCams()
+		if not UIKit.OpenCameras then
+			return
+		end
+		gui.Enabled = false
+		UIKit.OpenCameras(function()
+			if alive then
+				gui.Enabled = true
+			end
+		end)
+	end
+	local function appTapes(c)
+		local l = listFrame(c, UDim2.new(1, -10, 1, -10), UDim2.fromOffset(5, 5))
+		return function()
+			clearList(l)
+			local found = {}
+			for _, id in ipairs(UIKit.Tapes or {}) do
+				found[id] = true
+			end
+			for _, t in ipairs(TapeData.Tapes) do
+				local row = UIKit.frame(l, UDim2.new(1, -8, 0, 34), nil, Color3.fromRGB(245, 245, 235))
+				if found[t.Id] then
+					txt(row, "📼 " .. t.Title, UDim2.new(1, -120, 1, 0), UDim2.fromOffset(6, 0), { TextXAlignment = Enum.TextXAlignment.Left })
+					xpButton(row, "▶ Lire", UDim2.fromOffset(90, 26), function()
+						Net.Event("WatchTape"):FireServer(t.Id)
+					end, UDim2.new(1, -96, 0, 4))
+				else
+					txt(row, "📼 ??? (non trouvée — cherche dans l'hôtel)", UDim2.new(1, -10, 1, 0), UDim2.fromOffset(6, 0), { TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(130, 130, 120) })
+				end
+			end
+		end
+	end
+	local function appNotes(c)
+		c.BackgroundColor3 = Color3.fromRGB(255, 255, 250)
+		txt(c, "AIDE-MÉMOIRE — NUIT À L'HÔTEL\n\n• Réception : E accepter, R refuser, T ticket (au comptoir) ou onglet Registre.\n• Cuisine : prépare les pizzas, sors-les du four dans la zone verte.\n• Livraison : prends la pizza au passe-plat, Q devant la porte. Une pizza distrait un monstre.\n• Caméras : surveille les chambres, redémarre les caméras en panne.\n• Sel (1) fantômes · Cloche (2) démons · Lampe (3) ombres · Téléphone (4) humains étranges.\n• G : signaler un endroit · C : messages rapides · B : livre des monstres.\n• Commande des colis ici avant d'être à court !", UDim2.new(1, -16, 1, -10), UDim2.fromOffset(8, 5), { TextSize = 17, Font = Enum.Font.Code, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top })
+	end
+
+	local function appCalc(c)
+		c.BackgroundColor3 = BEIGE
+		local disp = txt(c, "0", UDim2.new(1, -16, 0, 42), UDim2.fromOffset(8, 8), { TextSize = 28, Font = Enum.Font.Code, TextXAlignment = Enum.TextXAlignment.Right, BackgroundTransparency = 0, BackgroundColor3 = WHITE })
+		stroke(disp, Color3.fromRGB(127, 157, 185), 1)
+		UIKit.new("UIPadding", { PaddingRight = UDim.new(0, 8) }, disp)
+		local cur, acc, op, fresh = "0", nil, nil, true
+		local function fmt(n)
+			if n ~= n or n == math.huge or n == -math.huge then
+				return "Erreur"
+			end
+			return string.format("%.10g", n)
+		end
+		local function apply(a, o, b)
+			if o == "+" then return a + b elseif o == "-" then return a - b elseif o == "*" then return a * b elseif o == "/" then return b == 0 and math.huge or a / b end
+			return b
+		end
+		local function press(k)
+			if cur == "Erreur" and k ~= "C" then
+				return
+			end
+			if k:match("%d") then
+				cur = (fresh or cur == "0") and k or cur .. k
+				fresh = false
+			elseif k == "." then
+				if fresh then
+					cur, fresh = "0.", false
+				elseif not cur:find("%.") then
+					cur ..= "."
+				end
+			elseif k == "C" then
+				cur, acc, op, fresh = "0", nil, nil, true
+			elseif k == "←" then
+				cur = #cur &gt; 1 and cur:sub(1, -2) or "0"
+			elseif k == "±" then
+				cur = fmt(-(tonumber(cur) or 0))
+			elseif k == "√" then
+				local n = tonumber(cur) or 0
+				cur = n &lt; 0 and "Erreur" or fmt(math.sqrt(n))
+				fresh = true
+			else
+				local n = tonumber(cur) or 0
+				if op and not fresh then
+					acc = apply(acc, op, n)
+				else
+					acc = n
+				end
+				cur = fmt(acc)
+				if k == "=" then
+					op = nil
+				else
+					op = k
+				end
+				fresh = true
+			end
+			disp.Text = cur
+		end
+		local grid = UIKit.frame(c, UDim2.new(1, -16, 1, -64), UDim2.fromOffset(8, 58), BEIGE)
+		local rowsK = { { "C", "←", "±", "√" }, { "7", "8", "9", "/" }, { "4", "5", "6", "*" }, { "1", "2", "3", "-" }, { "0", ".", "=", "+" } }
+		for r, rowk in ipairs(rowsK) do
+			for col, k in ipairs(rowk) do
+				local b = xpButton(grid, k, UDim2.new(0.25, -4, 0.2, -4), function()
+					press(k)
+				end, UDim2.new((col - 1) * 0.25, 2, (r - 1) * 0.2, 2))
+				b.TextSize = 20
+				b.Font = Enum.Font.SourceSansBold
+				if k:match("[%+%-%*/=]") then
+					b.TextColor3 = Color3.fromRGB(0, 60, 180)
+				elseif k == "C" then
+					b.TextColor3 = Color3.fromRGB(190, 20, 20)
+				end
+			end
+		end
+	end
+
+	local function appTasks(c)
+		c.BackgroundColor3 = WHITE
+		local hdr = UIKit.frame(c, UDim2.new(1, 0, 0, 22), nil, Color3.fromRGB(236, 233, 216))
+		stroke(hdr, Color3.fromRGB(200, 198, 186), 1)
+		for _, hh in ipairs({ { "Nom de l'image", 0, 0.38 }, { "PID", 0.4, 0.12 }, { "UC", 0.54, 0.26 }, { "Mém.", 0.82, 0.18 } }) do
+			txt(hdr, hh[1], UDim2.fromScale(hh[3], 1), UDim2.new(hh[2], 8, 0, 0), { TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left })
+		end
+		local l = listFrame(c, UDim2.new(1, 0, 1, -66), UDim2.fromOffset(0, 22))
+		local procs = {
+			{ "terminus.exe", 412, 6 }, { "camera.srv", 508, 14 }, { "reception.sys", 620, 4 }, { "kitchen.exe", 733, 9 },
+			{ "phone.dll", 801, 2 }, { "monster-watch.sys", 1987, 20 }, { "explorer.exe", 1204, 3 }, { "Inactif système", 0, 40 },
+		}
+		local rowsUI = {}
+		for i, pr in ipairs(procs) do
+			local row = UIKit.frame(l, UDim2.new(1, -8, 0, 22), nil, i % 2 == 0 and Color3.fromRGB(245, 247, 252) or WHITE)
+			txt(row, pr[1], UDim2.fromScale(0.38, 1), UDim2.fromOffset(8, 0), { TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.Code })
+			txt(row, tostring(pr[2]), UDim2.fromScale(0.12, 1), UDim2.fromScale(0.4, 0), { TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.Code })
+			local bg = UIKit.frame(row, UDim2.new(0.22, 0, 0, 12), UDim2.new(0.54, 0, 0.5, -6), Color3.fromRGB(220, 224, 232))
+			local fill = UIKit.frame(bg, UDim2.fromScale(0.1, 1), nil, Color3.fromRGB(60, 180, 60))
+			local pct = txt(row, "", UDim2.fromScale(0.06, 1), UDim2.fromScale(0.77, 0), { TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left })
+			local mem = txt(row, pr[3] .. " Ko", UDim2.fromScale(0.16, 1), UDim2.fromScale(0.84, 0), { TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.Code })
+			rowsUI[i] = { fill = fill, pct = pct, base = pr[3], name = pr[1] }
+		end
+		local info = txt(c, "", UDim2.new(1, -150, 0, 24), UDim2.new(0, 8, 1, -34), { TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left })
+		xpButton(c, "Fin du processus", UDim2.fromOffset(130, 26), function()
+			msgBox("Gestionnaire des tâches", "Impossible de terminer ce processus.\nAccès refusé.", "err")
+		end, UDim2.new(1, -138, 1, -34))
+		task.spawn(function()
+			local tot = 0
+			while c:IsDescendantOf(gui) and alive do
+				tot = 0
+				local sec = W:GetAttribute("Security") or 100
+				for i, r in ipairs(rowsUI) do
+					local v
+					if r.name == "monster-watch.sys" then
+						v = math.clamp((100 - sec) * 0.9 + math.random(0, 12), 1, 99)
+					elseif r.name == "Inactif système" then
+						v = math.clamp(70 - tot * 0.5 + math.random(-3, 3), 1, 99)
+					else
+						v = math.clamp(r.base + math.random(-3, 9), 0, 99)
+					end
+					if r.name ~= "Inactif système" then
+						tot += v
+					end
+					r.fill.Size = UDim2.fromScale(v / 100, 1)
+					r.fill.BackgroundColor3 = v &gt; 60 and Color3.fromRGB(210, 50, 40) or (v &gt; 30 and Color3.fromRGB(230, 170, 30) or Color3.fromRGB(60, 180, 60))
+					r.pct.Text = math.floor(v) .. "%"
+				end
+				info.Text = string.format("Processus : %d    UC : %d%%    Sécurité de l'hôtel : %d / 100", #rowsUI, math.clamp(math.floor(tot / 2), 1, 99), sec)
+				task.wait(0.8)
+			end
+		end)
+	end
+
+	local function appComputer(c)
+		c.BackgroundColor3 = WHITE
+		txt(c, "Périphériques et lecteurs", UDim2.new(1, -16, 0, 24), UDim2.fromOffset(10, 6), { Font = Enum.Font.SourceSansBold, TextSize = 17, TextColor3 = Color3.fromRGB(0, 60, 150), TextXAlignment = Enum.TextXAlignment.Left })
+		local items = {
+			{ "💾", "Disque local (C:)", "Espace libre : 12 Mo sur 40 Mo", nil, 0.7 },
+			{ "💾", "Disquette 3½ (A:)", "Aucun disque dans le lecteur", nil },
+			{ "📼", "Lecteur VHS (D:)", "Cassettes trouvées : " .. #(UIKit.Tapes or {}), "tapes" },
+			{ "📹", "Caméras de surveillance (E:)", "8 canaux — double-clic pour ouvrir", "cams" },
+			{ "☎", "Standard téléphonique (F:)", "Ligne libre", "phone" },
+			{ "🍕", "Cuisine (G:)", "Four prêt", "kitchen" },
+		}
+		local l = listFrame(c, UDim2.new(1, -16, 1, -40), UDim2.fromOffset(8, 34))
+		local selected
+		for _, it in ipairs(items) do
+			local row = UIKit.new("TextButton", { Size = UDim2.new(1, -8, 0, 52), BackgroundColor3 = Color3.fromRGB(49, 106, 197), BackgroundTransparency = 1, Text = "", AutoButtonColor = false }, l)
+			corner(row, UDim.new(0, 4))
+			iconTile(row, it[1], Color3.fromRGB(226, 230, 238), Color3.fromRGB(130, 140, 160), 38, UDim2.fromOffset(8, 7), 2)
+			local n1 = txt(row, it[2], UDim2.new(1, -64, 0, 20), UDim2.fromOffset(54, 5), { Font = Enum.Font.SourceSansBold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left })
+			local n2 = txt(row, it[3], UDim2.new(1, -64, 0, 16), UDim2.fromOffset(54, 28), { TextSize = 13, TextColor3 = Color3.fromRGB(110, 110, 105), TextXAlignment = Enum.TextXAlignment.Left })
+			if it[5] then
+				local bg = UIKit.frame(row, UDim2.new(0, 150, 0, 6), UDim2.new(1, -160, 0, 22), Color3.fromRGB(220, 224, 232))
+				corner(bg, UDim.new(1, 0))
+				local fl = UIKit.frame(bg, UDim2.fromScale(it[5], 1), nil, Color3.fromRGB(40, 110, 230))
+				corner(fl, UDim.new(1, 0))
+			end
+			local last = 0
+			row.MouseButton1Click:Connect(function()
+				if selected then
+					selected.row.BackgroundTransparency = 1
+					selected.n1.TextColor3, selected.n2.TextColor3 = BLACK, Color3.fromRGB(110, 110, 105)
+				end
+				selected = { row = row, n1 = n1, n2 = n2 }
+				row.BackgroundTransparency = 0
+				n1.TextColor3, n2.TextColor3 = WHITE, WHITE
+				if os.clock() - last &lt; 0.5 and it[4] and UIKit.PCLaunch then
+					UIKit.PCLaunch(it[4])
+				end
+				last = os.clock()
+			end)
+		end
+	end
+
+	local function gestionStatus()
+		return string.format("Nuit %d  •  %s  •  %d $", W:GetAttribute("Night") or 1, W:GetAttribute("Clock") or "--:--", W:GetAttribute("Money") or 0)
+	end
+	local function tapeStatus()
+		return string.format("%d cassette(s) trouvée(s)", #(UIKit.Tapes or {}))
+	end
+	local function tasksStatus()
+		return "Processus : 8"
+	end
+	-- { nom, icône, action, couleur1, couleur2, description }
+	local APPS = {
+		{ "Gestion", "🗂", function() openApp("gestion", "Gestion de l'hôtel", "🗂", UDim2.new(0.8, 0, 0.82, 0), buildTabs, gestionStatus) end, Color3.fromRGB(255, 226, 120), Color3.fromRGB(214, 160, 30), "Tableau de bord de l'hôtel" },
+		{ "Caméras", "📹", appCams, Color3.fromRGB(110, 116, 128), Color3.fromRGB(36, 38, 46), "Vidéosurveillance" },
+		{ "Téléphone", "☎", appPhone, Color3.fromRGB(236, 230, 206), Color3.fromRGB(170, 160, 130), "Appels des clients" },
+		{ "Cuisine", "🍕", appKitchen, Color3.fromRGB(245, 120, 86), Color3.fromRGB(160, 44, 28), "Préparer les pizzas" },
+		{ "Livre", "📖", appBook, Color3.fromRGB(130, 200, 120), Color3.fromRGB(40, 110, 56), "Livre des monstres" },
+		{ "Cassettes", "📼", function() openApp("tapes", "Cassettes VHS", "📼", UDim2.new(0.5, 0, 0.6, 0), appTapes, tapeStatus) end, Color3.fromRGB(80, 80, 92), Color3.fromRGB(18, 18, 26), "Lecteur de cassettes" },
+		{ "Bloc-notes", "📝", function() openApp("notes", "Bloc-notes", "📝", UDim2.new(0.55, 0, 0.6, 0), appNotes) end, Color3.fromRGB(255, 255, 255), Color3.fromRGB(196, 208, 232), "Aide-mémoire" },
+		{ "Calculatrice", "🧮", function() openApp("calc", "Calculatrice", "🧮", UDim2.fromOffset(270, 350), appCalc) end, Color3.fromRGB(120, 150, 210), Color3.fromRGB(30, 60, 140), "Calculs rapides" },
+		{ "Poste de travail", "🖥", function() openApp("computer", "Poste de travail", "🖥", UDim2.new(0.55, 0, 0.62, 0), appComputer) end, Color3.fromRGB(190, 200, 220), Color3.fromRGB(80, 92, 120), "Lecteurs et périphériques" },
+		{ "Tâches", "📊", function() openApp("tasks", "Gestionnaire des tâches de Terminus-OS", "📊", UDim2.new(0.55, 0, 0.62, 0), appTasks, tasksStatus) end, Color3.fromRGB(120, 200, 190), Color3.fromRGB(20, 100, 110), "Processus en cours" },
+	}
+	local byName = {}
+	for _, a in ipairs(APPS) do
+		byName[a[1]] = a
+	end
+	local alias = { gestion = "Gestion", cams = "Caméras", phone = "Téléphone", kitchen = "Cuisine", book = "Livre", tapes = "Cassettes", notes = "Bloc-notes", calc = "Calculatrice", computer = "Poste de travail", tasks = "Tâches" }
+	UIKit.PCLaunch = function(name)
+		local a = byName[alias[name] or name]
+		if a then
+			a[3]()
+		end
+	end
+
+	-- lancement rapide dans la barre des tâches
+	do
+		for i, k in ipairs({ "gestion", "cams", "kitchen" }) do
+			local a = byName[alias[k]]
+			local b = UIKit.new("TextButton", { Size = UDim2.fromOffset(30, 30), Position = UDim2.fromOffset(134 + (i - 1) * 34, 5), BackgroundTransparency = 1, Text = "", ZIndex = 52 }, taskbar)
+			iconTile(b, a[2], a[4], a[5], 26, UDim2.fromOffset(2, 2), 53)
+			b.MouseButton1Click:Connect(function()
+				closePopup()
+				a[3]()
+			end)
+		end
+		UIKit.frame(taskbar, UDim2.new(0, 2, 1, -12), UDim2.fromOffset(236, 6), Color3.fromRGB(10, 60, 170), 0, { ZIndex = 52 })
+	end
+	table.insert(conns, UserInputService.InputBegan:Connect(function(i)
+		wake()
+		if i.KeyCode == Enum.KeyCode.Escape and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) and UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) and UIKit.PCLaunch then
+			UIKit.PCLaunch("tasks")
+		end
+	end))
+	table.insert(conns, UserInputService.InputChanged:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseMovement then
+			wake()
+		end
+	end))
+
+	-----------------------------------------------------------------------
+	-- Icônes du bureau (clic = sélection, double-clic = ouvrir)
+	-----------------------------------------------------------------------
+	local selectedIcon = nil
+	local function selectIcon(entry)
+		if selectedIcon then
+			selectedIcon.label.BackgroundTransparency = 1
+			selectedIcon.tile.BackgroundTransparency = 0
+		end
+		selectedIcon = entry
+		if entry then
+			entry.label.BackgroundTransparency = 0
+		end
+	end
+	local rows = math.max(3, math.floor((scrSize().Y - TB - 8) / 92))
+	for i, a in ipairs(APPS) do
+		local col, row = math.floor((i - 1) / rows), (i - 1) % rows
+		local btn = UIKit.new("TextButton", { Size = UDim2.fromOffset(88, 86), Position = UDim2.fromOffset(8 + col * 94, 8 + row * 92), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 6 }, desk)
+		local tile = iconTile(btn, a[2], a[4], a[5], 44, UDim2.new(0.5, -22, 0, 4), 7)
+		local lbl = txt(btn, a[1], UDim2.new(1, -6, 0, 20), UDim2.fromOffset(3, 54), { TextColor3 = WHITE, TextSize = 15, TextStrokeTransparency = 0.2, TextStrokeColor3 = Color3.fromRGB(0, 0, 40), BackgroundColor3 = Color3.fromRGB(49, 106, 197), BackgroundTransparency = 1, ZIndex = 8 })
+		local entry = { label = lbl, tile = tile }
+		local last = 0
+		btn.MouseButton1Click:Connect(function()
+			closePopup()
+			selectIcon(entry)
+			if os.clock() - last &lt; 0.5 then
+				a[3]()
+			end
+			last = os.clock()
+		end)
+	end
+	do
+		local btn = UIKit.new("TextButton", { Size = UDim2.fromOffset(88, 86), Position = UDim2.new(1, -96, 1, -TB - 94), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 6 }, desk)
+		local tile = iconTile(btn, "🗑", Color3.fromRGB(226, 232, 242), Color3.fromRGB(110, 122, 150), 44, UDim2.new(0.5, -22, 0, 4), 7)
+		local lbl = txt(btn, "Corbeille", UDim2.new(1, -6, 0, 20), UDim2.fromOffset(3, 54), { TextColor3 = WHITE, TextSize = 15, TextStrokeTransparency = 0.2, TextStrokeColor3 = Color3.fromRGB(0, 0, 40), BackgroundColor3 = Color3.fromRGB(49, 106, 197), BackgroundTransparency = 1, ZIndex = 8 })
+		local entry = { label = lbl, tile = tile }
+		local last = 0
+		btn.MouseButton1Click:Connect(function()
+			closePopup()
+			selectIcon(entry)
+			if os.clock() - last &lt; 0.5 then
+				msgBox("Corbeille", "La Corbeille est vide.", "info")
+			end
+			last = os.clock()
+		end)
+	end
+	deskBtn.MouseButton1Click:Connect(function()
+		selectIcon(nil)
+		closePopup()
+	end)
+	deskBtn.MouseButton2Click:Connect(function()
+		local mp = UserInputService:GetMouseLocation()
+		local ap = desk.AbsolutePosition
+		popup({
+			{ "Réorganiser les icônes", na },
+			{ "Actualiser", function() selectIcon(nil) end },
+			"-",
+			{ "Fond : Colline verte", function() setWall(1) end },
+			{ "Fond : Nuit", function() setWall(2) end },
+			{ "Fond : Crépuscule rouge", function() setWall(3) end },
+			"-",
+			{ "Nouveau", na, true },
+			{ "Gestionnaire des tâches", function() UIKit.PCLaunch("tasks") end },
+			"-",
+			{ "Propriétés", about },
+		}, mp.X - ap.X, mp.Y - ap.Y)
+	end)
+
+	-----------------------------------------------------------------------
+	-- Menu démarrer (2 colonnes)
+	-----------------------------------------------------------------------
+	local shutdown
+	local menu
+	local function closeMenu()
+		if menu then
+			menu.Visible = false
+		end
+		startGrad.Color = seq({ { 0, Color3.fromRGB(150, 230, 120) }, { 0.15, Color3.fromRGB(84, 190, 60) }, { 0.8, Color3.fromRGB(52, 150, 38) }, { 1, Color3.fromRGB(34, 110, 26) } })
+	end
+	do
+		local MW, HEADH, FOOTH = 410, 56, 40
+		local avail = scrSize().Y - TB - HEADH - FOOTH - 12
+		local rowH = math.clamp(math.floor(avail / #APPS), 30, 48)
+		local mh = HEADH + #APPS * rowH + 10 + FOOTH
+		menu = UIKit.frame(desk, UDim2.fromOffset(MW, mh), UDim2.new(0, 0, 1, -TB - mh), WHITE, 0, { Visible = false, ZIndex = 60, ClipsDescendants = true })
+		corner(menu, UDim.new(0, 9))
+		stroke(menu, C_BORDER, 3)
+		local head = UIKit.frame(menu, UDim2.new(1, 0, 0, HEADH), nil, C_BORDER, 0, { ZIndex = 61 })
+		UIKit.new("UIGradient", { Color = seq({ { 0, Color3.fromRGB(26, 108, 238) }, { 0.5, Color3.fromRGB(0, 84, 227) }, { 1, Color3.fromRGB(0, 60, 184) } }), Rotation = 90 }, head)
+		local av = UIKit.frame(head, UDim2.fromOffset(42, 42), UDim2.fromOffset(8, 7), Color3.fromRGB(240, 160, 40), 0, { ZIndex = 62 })
+		corner(av, UDim.new(0, 6))
+		stroke(av, WHITE, 2)
+		grad(av, Color3.fromRGB(255, 220, 120), Color3.fromRGB(210, 110, 20), 90)
+		txt(av, "👤", UDim2.fromScale(1, 1), nil, { TextSize = 26, ZIndex = 63 })
+		txt(head, Players.LocalPlayer.DisplayName, UDim2.new(1, -70, 1, 0), UDim2.fromOffset(58, 0), { TextColor3 = WHITE, Font = Enum.Font.SourceSansBold, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = 0.5, TextStrokeColor3 = Color3.fromRGB(0, 30, 120), ZIndex = 62 })
+		local bodyH = #APPS * rowH + 10
+		local left = UIKit.frame(menu, UDim2.fromOffset(MW / 2 + 10, bodyH), UDim2.fromOffset(0, HEADH), WHITE, 0, { ZIndex = 61 })
+		local right = UIKit.frame(menu, UDim2.fromOffset(MW / 2 - 10, bodyH), UDim2.fromOffset(MW / 2 + 10, HEADH), Color3.fromRGB(211, 229, 250), 0, { ZIndex = 61 })
+		UIKit.frame(right, UDim2.new(0, 1, 1, 0), nil, Color3.fromRGB(150, 190, 235), 0, { ZIndex = 62 })
+		for i, a in ipairs(APPS) do
+			local b = UIKit.new("TextButton", { Size = UDim2.new(1, -6, 0, rowH - 2), Position = UDim2.fromOffset(3, 5 + (i - 1) * rowH), BackgroundColor3 = Color3.fromRGB(49, 106, 197), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 62 }, left)
+			corner(b, UDim.new(0, 4))
+			iconTile(b, a[2], a[4], a[5], rowH - 12, UDim2.fromOffset(6, 5), 63)
+			local n1 = txt(b, a[1], UDim2.new(1, -(rowH + 10), 0, 20), UDim2.fromOffset(rowH, 3), { Font = Enum.Font.SourceSansBold, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 63 })
+			local n2 = txt(b, a[6], UDim2.new(1, -(rowH + 10), 0, 16), UDim2.fromOffset(rowH, 21), { TextSize = 13, TextColor3 = Color3.fromRGB(110, 110, 105), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 63, TextTruncate = Enum.TextTruncate.AtEnd })
+			b.MouseEnter:Connect(function()
+				b.BackgroundTransparency = 0
+				n1.TextColor3, n2.TextColor3 = WHITE, WHITE
+			end)
+			b.MouseLeave:Connect(function()
+				b.BackgroundTransparency = 1
+				n1.TextColor3, n2.TextColor3 = BLACK, Color3.fromRGB(110, 110, 105)
+			end)
+			b.MouseButton1Click:Connect(function()
+				closeMenu()
+				a[3]()
+			end)
+		end
+		local sys = {
+			{ "Mes documents", function() UIKit.PCLaunch("notes") end }, { "Poste de travail", function() UIKit.PCLaunch("computer") end }, { "Panneau de configuration", na }, { "Imprimantes et télécopieurs", na }, { "Aide et support", about }, { "Exécuter…", runDialog },
+		}
+		for i, s in ipairs(sys) do
+			local b = UIKit.new("TextButton", { Size = UDim2.new(1, -12, 0, 26), Position = UDim2.fromOffset(8, 8 + (i - 1) * 28), BackgroundColor3 = Color3.fromRGB(49, 106, 197), BackgroundTransparency = 1, Text = s[1], Font = Enum.Font.SourceSansBold, TextSize = 15, TextColor3 = Color3.fromRGB(0, 40, 120), TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false, ZIndex = 62 }, right)
+			UIKit.new("UIPadding", { PaddingLeft = UDim.new(0, 6) }, b)
+			b.MouseEnter:Connect(function()
+				b.BackgroundTransparency = 0
+				b.TextColor3 = WHITE
+			end)
+			b.MouseLeave:Connect(function()
+				b.BackgroundTransparency = 1
+				b.TextColor3 = Color3.fromRGB(0, 40, 120)
+			end)
+			b.MouseButton1Click:Connect(function()
+				closeMenu()
+				s[2]()
+			end)
+		end
+		local foot = UIKit.frame(menu, UDim2.new(1, 0, 0, FOOTH), UDim2.new(0, 0, 1, -FOOTH), C_BORDER, 0, { ZIndex = 61 })
+		UIKit.new("UIGradient", { Color = seq({ { 0, Color3.fromRGB(0, 84, 227) }, { 1, Color3.fromRGB(0, 56, 176) } }), Rotation = 90 }, foot)
+		local function footBtn(text, color, x, cb)
+			local b = UIKit.new("TextButton", { Size = UDim2.fromOffset(150, 30), Position = UDim2.new(1, x, 0, 5), BackgroundTransparency = 1, Text = "      " .. text, Font = FONT, TextSize = 15, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false, ZIndex = 62 }, foot)
+			local ic = UIKit.frame(b, UDim2.fromOffset(22, 22), UDim2.fromOffset(2, 4), color, 0, { ZIndex = 63 })
+			corner(ic, UDim.new(0, 4))
+			stroke(ic, WHITE, 1)
+			b.MouseEnter:Connect(function()
+				b.BackgroundTransparency = 0.7
+				b.BackgroundColor3 = WHITE
+			end)
+			b.MouseLeave:Connect(function()
+				b.BackgroundTransparency = 1
+			end)
+			b.MouseButton1Click:Connect(function()
+				closeMenu()
+				cb()
+			end)
+		end
+		footBtn("Fermer la session", Color3.fromRGB(240, 170, 40), -330, function()
+			shutdown(true)
+		end)
+		footBtn("Arrêter l'ordinateur", Color3.fromRGB(220, 60, 40), -168, function()
+			shutdown(false)
+		end)
+	end
+	startBtn.MouseButton1Click:Connect(function()
+		closePopup()
+		menu.Visible = not menu.Visible
+		if menu.Visible then
+			startGrad.Color = seq({ { 0, Color3.fromRGB(70, 160, 56) }, { 1, Color3.fromRGB(34, 100, 26) } })
+		else
+			closeMenu()
+		end
+	end)
+	deskBtn.MouseButton1Down:Connect(closeMenu)
+
+	-- hébergement des fenêtres des autres scripts (cuisine, téléphone, livre, cassette)
+	UIKit.PCHost = {
+		has = function(name)
+			return windows[name] ~= nil
+		end,
+		close = function(name)
+			if windows[name] then
+				windows[name].Close()
+			end
+		end,
+		window = function(name, w, h, title)
+			local mm = { Name = name }
+			local win = makeWindow(name, title ~= "" and title or name, "🗗", UDim2.fromOffset(w + 8, h + 38), UIKit.Panel, function()
+				if mm.OnClose then
+					mm.OnClose()
+				end
+			end, { menu = false, status = false })
+			mm.Frame = win.Content
+			mm.Close = win.Close
+			focus(win)
+			return mm
+		end,
+	}
+
+	-----------------------------------------------------------------------
+	-- Arrêt (écran bleu « Arrêt en cours » puis tube qui s'éteint)
+	-----------------------------------------------------------------------
+	local function crtOff()
+		TweenService:Create(scr, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Size = UDim2.fromScale(1, 0.008) }):Play()
+		task.wait(0.2)
+		local flash = UIKit.frame(scr, FULL, nil, WHITE, 0, { ZIndex = 300 })
+		TweenService:Create(scr, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Size = UDim2.fromScale(0.02, 0.008) }):Play()
+		task.wait(0.16)
+		scr.Visible = false
+	end
+	shutdown = function(logoff)
+		if not alive then
+			return
+		end
+		closeMenu()
+		closePopup()
+		local sd = UIKit.frame(scr, FULL, nil, Color3.fromRGB(0, 48, 156), 0, { ZIndex = 200 })
+		grad(sd, Color3.fromRGB(26, 80, 200), Color3.fromRGB(0, 40, 140), 90)
+		flag(sd, 70, UDim2.new(0.5, -150, 0.5, -45), 201)
+		txt(sd, logoff and "Fermeture de la session…" or "Arrêt de Terminus-OS…", UDim2.fromOffset(300, 40), UDim2.new(0.5, -70, 0.5, -22), { TextColor3 = WHITE, TextSize = 28, Font = Enum.Font.SourceSansBold, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 201 })
+		task.spawn(function()
+			task.wait(1.4)
+			if not alive then
+				return
+			end
+			if not logoff then
+				sd.BackgroundColor3 = BLACK
+				for _, c in ipairs(sd:GetChildren()) do
+					c:Destroy()
+				end
+				txt(sd, "Il est maintenant possible d'éteindre\nvotre ordinateur.", UDim2.fromScale(1, 0.3), UDim2.fromScale(0, 0.35), { TextColor3 = Color3.fromRGB(255, 150, 40), TextSize = 28, Font = Enum.Font.Code, ZIndex = 201 })
+				task.wait(1.1)
+			end
+			if alive then
+				crtOff()
+				task.wait(0.15)
+				if alive then
+					m.Close()
+				end
+			end
+		end)
+	end
+	power.MouseButton1Click:Connect(function()
+		shutdown(false)
+	end)
+
+	-----------------------------------------------------------------------
+	-- Démarrage : BIOS → logo → ouverture de session → bureau
+	-----------------------------------------------------------------------
+	task.spawn(function()
+		-- allumage du tube : l'image s'ouvre depuis une ligne
+		scr.Size = UDim2.fromScale(1, 0.006)
+		local flash = UIKit.frame(scr, FULL, nil, WHITE, 0, { ZIndex = 400 })
+		TweenService:Create(scr, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = FULL }):Play()
+		TweenService:Create(flash, TweenInfo.new(0.5), { BackgroundTransparency = 1 }):Play()
+		task.delay(0.55, function()
+			flash:Destroy()
+		end)
+
+		local long = not booted and not startApp
+		if long then
+			-- BIOS
+			local bios = UIKit.frame(scr, FULL, nil, BLACK, 0, { ZIndex = 100 })
+			local out = txt(bios, "", UDim2.new(1, -28, 1, -20), UDim2.fromOffset(14, 10), { Font = Enum.Font.Code, TextSize = 17, TextColor3 = Color3.fromRGB(205, 205, 205), TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 101 })
+			local buf = {}
+			local function add(s)
+				table.insert(buf, s)
+				out.Text = table.concat(buf, "\n")
+			end
+			add("TERMINUS BIOS v1.987-R2   (C) 1987 Terminus Systems Inc.")
+			add("")
+			add("Processeur  : 80386DX-33 MHz")
+			task.wait(0.25)
+			add("Test mémoire : 0 Ko")
+			for k = 1, 8 do
+				if not alive then
+					return
+				end
+				buf[#buf] = string.format("Test mémoire : %d Ko", k * 512)
+				out.Text = table.concat(buf, "\n")
+				task.wait(0.05)
+			end
+			buf[#buf] = "Test mémoire : 4096 Ko OK"
+			out.Text = table.concat(buf, "\n")
+			task.wait(0.15)
+			add("")
+			add("Détection IDE 0 maître ... TERMINUS HDD 40 Mo")
+			task.wait(0.2)
+			add("Détection IDE 0 esclave .. Aucun")
+			add("Lecteur A: 3.5\" 1.44 Mo")
+			task.wait(0.15)
+			add("Clavier ................ OK")
+			add("Souris ................. OK")
+			add("Caméras de surveillance  8 canaux détectés")
+			task.wait(0.35)
+			add("")
+			add("Démarrage depuis le disque dur...")
+			task.wait(0.55)
+			bios:Destroy()
+			if not alive then
+				return
+			end
+
+			-- logo de démarrage
+			local bl = UIKit.frame(scr, FULL, nil, BLACK, 0, { ZIndex = 100 })
+			flag(bl, 72, UDim2.new(0.5, -170, 0.5, -90), 101)
+			txt(bl, "Terminus", UDim2.fromOffset(260, 56), UDim2.new(0.5, -86, 0.5, -96), { TextColor3 = WHITE, TextSize = 52, Font = Enum.Font.SourceSansBold, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 101 })
+			txt(bl, "Professional", UDim2.fromOffset(260, 30), UDim2.new(0.5, -84, 0.5, -42), { TextColor3 = Color3.fromRGB(255, 140, 40), TextSize = 26, Font = Enum.Font.SourceSansBold, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 101 })
+			txt(bl, "Copyright © 1987 Terminus Systems Inc.", UDim2.new(0.5, 0, 0, 20), UDim2.new(0, 14, 1, -30), { TextColor3 = Color3.fromRGB(190, 190, 190), TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 101 })
+			txt(bl, "Terminus", UDim2.new(0.3, 0, 0, 24), UDim2.new(0.7, -14, 1, -32), { TextColor3 = WHITE, TextSize = 20, Font = Enum.Font.SourceSansBold, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 101 })
+			local track = UIKit.frame(bl, UDim2.fromOffset(200, 18), UDim2.new(0.5, -100, 0.5, 44), BLACK, 0, { ClipsDescendants = true, ZIndex = 101 })
+			corner(track, UDim.new(0, 5))
+			stroke(track, Color3.fromRGB(190, 195, 215), 2)
+			local blocks = {}
+			for i = 1, 3 do
+				local b = UIKit.frame(track, UDim2.fromOffset(14, 12), UDim2.fromOffset(-20, 3), Color3.fromRGB(60, 120, 245), 0, { ZIndex = 102 })
+				corner(b, UDim.new(0, 2))
+				grad(b, Color3.fromRGB(190, 215, 255), Color3.fromRGB(20, 70, 210), 90)
+				blocks[i] = b
+			end
+			for step = 1, 38 do
+				if not alive then
+					return
+				end
+				for i, b in ipairs(blocks) do
+					b.Position = UDim2.fromOffset(((step * 8) % 250) - 24 - (i - 1) * 18, 3)
+				end
+				task.wait(0.06)
+			end
+			bl:Destroy()
+			if not alive then
+				return
+			end
+
+			-- ouverture de session
+			local lg = UIKit.frame(scr, FULL, nil, Color3.fromRGB(90, 126, 220), 0, { ZIndex = 100 })
+			grad(lg, Color3.fromRGB(70, 110, 215), Color3.fromRGB(112, 148, 232), 90)
+			UIKit.frame(lg, UDim2.new(1, 0, 0.13, 0), nil, Color3.fromRGB(0, 48, 156), 0, { ZIndex = 101 })
+			local ln1 = UIKit.frame(lg, UDim2.new(1, 0, 0, 2), UDim2.fromScale(0, 0.13), WHITE, 0, { ZIndex = 101 })
+			fade(ln1, 1, 0.1, 0)
+			UIKit.frame(lg, UDim2.new(1, 0, 0.16, 0), UDim2.fromScale(0, 0.84), Color3.fromRGB(0, 48, 156), 0, { ZIndex = 101 })
+			local ln2 = UIKit.frame(lg, UDim2.new(1, 0, 0, 2), UDim2.fromScale(0, 0.84), Color3.fromRGB(255, 160, 50), 0, { ZIndex = 101 })
+			fade(ln2, 1, 0.2, 0)
+			local vl = UIKit.frame(lg, UDim2.new(0, 1, 0.6, 0), UDim2.fromScale(0.5, 0.2), WHITE, 0, { ZIndex = 101 })
+			UIKit.new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.2), NumberSequenceKeypoint.new(1, 1) }), Rotation = 90 }, vl)
+			flag(lg, 80, UDim2.new(0.5, -230, 0.38, 0), 102)
+			txt(lg, "Terminus", UDim2.fromOffset(280, 56), UDim2.new(0.5, -140, 0.37, -4), { TextColor3 = WHITE, TextSize = 50, Font = Enum.Font.SourceSansBold, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 102 })
+			txt(lg, "Professional", UDim2.fromOffset(280, 28), UDim2.new(0.5, -138, 0.37, 48), { TextColor3 = Color3.fromRGB(255, 160, 60), TextSize = 26, Font = Enum.Font.SourceSansBold, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 102 })
+			txt(lg, "Pour commencer, cliquez sur votre nom d'utilisateur", UDim2.new(0.5, -50, 0, 50), UDim2.new(0, 20, 0.2, 0), { TextColor3 = WHITE, TextSize = 20, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 102 })
+			local tile = UIKit.new("TextButton", { Size = UDim2.fromOffset(280, 84), Position = UDim2.new(0.5, 24, 0.38, -4), BackgroundColor3 = Color3.fromRGB(0, 40, 140), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 102 }, lg)
+			corner(tile, UDim.new(0, 8))
+			local face = UIKit.frame(tile, UDim2.fromOffset(60, 60), UDim2.fromOffset(12, 12), Color3.fromRGB(240, 160, 40), 0, { ZIndex = 103 })
+			corner(face, UDim.new(0, 7))
+			stroke(face, WHITE, 2)
+			grad(face, Color3.fromRGB(255, 220, 120), Color3.fromRGB(210, 110, 20), 90)
+			txt(face, "👤", UDim2.fromScale(1, 1), nil, { TextSize = 36, ZIndex = 104 })
+			txt(tile, Players.LocalPlayer.DisplayName, UDim2.new(1, -90, 0, 36), UDim2.fromOffset(84, 10), { TextColor3 = WHITE, TextSize = 28, Font = Enum.Font.SourceSansBold, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 103 })
+			local sub = txt(tile, "Employé de nuit", UDim2.new(1, -90, 0, 22), UDim2.fromOffset(84, 46), { TextColor3 = Color3.fromRGB(215, 225, 255), TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 103 })
+			local offTile = UIKit.new("TextButton", { Size = UDim2.fromOffset(220, 34), Position = UDim2.new(0, 16, 0.84, 14), BackgroundTransparency = 1, Text = "      Éteindre l'ordinateur", Font = FONT, TextSize = 18, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false, ZIndex = 102 }, lg)
+			local offIc = UIKit.frame(offTile, UDim2.fromOffset(26, 26), UDim2.fromOffset(2, 4), Color3.fromRGB(220, 60, 40), 0, { ZIndex = 103 })
+			corner(offIc, UDim.new(0, 5))
+			stroke(offIc, WHITE, 2)
+			txt(lg, "Après ouverture de session, tous les systèmes de l'hôtel\nseront sous votre surveillance.", UDim2.new(0.5, -20, 0, 50), UDim2.new(0.5, 10, 0.84, 6), { TextColor3 = Color3.fromRGB(220, 230, 255), TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 102 })
+			local go = false
+			tile.MouseEnter:Connect(function()
+				tile.BackgroundTransparency = 0.55
+			end)
+			tile.MouseLeave:Connect(function()
+				if not go then
+					tile.BackgroundTransparency = 1
+				end
+			end)
+			tile.MouseButton1Click:Connect(function()
+				go = true
+			end)
+			offTile.MouseButton1Click:Connect(function()
+				go = false
+				lg:Destroy()
+				shutdown(false)
+			end)
+			local waited = 0
+			while alive and not go and waited &lt; 2.2 do
+				task.wait(0.05)
+				waited += 0.05
+			end
+			if not alive or not lg.Parent then
+				return
+			end
+			go = true
+			tile.BackgroundTransparency = 0.45
+			sub.Text = "Chargement de vos paramètres personnels…"
+			task.wait(1.0)
+			lg:Destroy()
+			booted = true
+		else
+			local quick = UIKit.frame(scr, FULL, nil, Color3.fromRGB(0, 48, 156), 0, { ZIndex = 100 })
+			grad(quick, Color3.fromRGB(70, 110, 215), Color3.fromRGB(0, 48, 156), 90)
+			flag(quick, 60, UDim2.new(0.5, -150, 0.5, -34), 101)
+			txt(quick, "Bienvenue", UDim2.fromOffset(260, 50), UDim2.new(0.5, -70, 0.5, -26), { TextColor3 = WHITE, TextSize = 40, Font = Enum.Font.SourceSansBold, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 101 })
+			task.wait(startApp and 0.35 or 0.7)
+			quick:Destroy()
+			booted = true
+		end
+		if not alive then
+			return
+		end
+
+		desk.Visible = true
+		Net.Event("RequestSheet"):FireServer()
+		task.delay(0.8, function()
+			if alive and not startApp then
+				showBalloon("Terminus-OS", "Double-cliquez sur une icône pour l'ouvrir.")
+			end
+		end)
+		if startApp and UIKit.PCLaunch then
+			task.wait(0.05)
+			UIKit.PCLaunch(startApp)
+		end
+		-- économiseur d'écran (logo qui rebondit) après 60 s d'inactivité
+		local ss = UIKit.frame(scr, FULL, nil, BLACK, 0, { ZIndex = 250, Visible = false })
+		local ssLogo = UIKit.frame(ss, UDim2.fromOffset(240, 72), UDim2.fromOffset(40, 40), BLACK, 1, { ZIndex = 251 })
+		flag(ssLogo, 52, UDim2.fromOffset(0, 8), 252)
+		local ssTxt = txt(ssLogo, "Terminus", UDim2.fromOffset(170, 40), UDim2.fromOffset(64, 2), { TextSize = 38, Font = Enum.Font.SourceSansBold, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 252 })
+		txt(ssLogo, "Professional", UDim2.fromOffset(170, 24), UDim2.fromOffset(66, 42), { TextSize = 20, Font = Enum.Font.SourceSansBold, TextColor3 = Color3.fromRGB(255, 150, 50), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 252 })
+		local ssActive, lastInput = false, os.clock()
+		wake = function()
+			lastInput = os.clock()
+			if ssActive then
+				ssActive = false
+				ss.Visible = false
+			end
+		end
+		task.spawn(function()
+			local x, y, vx, vy = 40, 40, 150, 105
+			while alive do
+				local dt = task.wait(0.03)
+				if not ssActive then
+					if os.clock() - lastInput &gt; 60 and desk.Visible and gui.Enabled then
+						ssActive = true
+						ss.Visible = true
+						x, y = 40, 40
+					end
+				else
+					local sz = ss.AbsoluteSize
+					x += vx * dt
+					y += vy * dt
+					local hit = false
+					if x &lt; 0 then x, vx, hit = 0, math.abs(vx), true elseif x + 240 &gt; sz.X then x, vx, hit = sz.X - 240, -math.abs(vx), true end
+					if y &lt; 0 then y, vy, hit = 0, math.abs(vy), true elseif y + 72 &gt; sz.Y then y, vy, hit = sz.Y - 72, -math.abs(vy), true end
+					if hit then
+						ssTxt.TextColor3 = Color3.fromHSV(math.random(), 0.55, 1)
+					end
+					ssLogo.Position = UDim2.fromOffset(x, y)
+				end
+			end
+		end)
+		-- petites erreurs système aléatoires (non bloquantes)
+		task.spawn(function()
+			task.wait(150)
+			local errs = {
+				{ "Terminus-OS", "Le module MONSTER-WATCH.SYS a cessé de répondre.\nLa détection peut être imprécise." },
+				{ "Erreur système", "Mémoire virtuelle insuffisante.\nFermez des programmes pour libérer de la mémoire." },
+				{ "Caméra 07", "Perte du signal vidéo. Nouvelle tentative de connexion…" },
+				{ "Terminus-OS", "Une instruction à 0x00001987 a fait référence à la mémoire à 0x00000000." },
+			}
+			while alive do
+				task.wait(math.random(150, 300))
+				if alive and desk.Visible and not ssActive and math.random() &lt; 0.6 then
+					local e = errs[math.random(#errs)]
+					msgBox(e[1], e[2], "err", true)
+				end
+			end
+		end)
+		local last = ""
+		while alive do
+			clock.Text = W:GetAttribute("Clock") or "00:00"
+			money.Text = (W:GetAttribute("Money") or 0) .. " $"
+			local key = table.concat({ tostring(W:GetAttribute("Money")), tostring(W:GetAttribute("Security")), tostring(W:GetAttribute("Clock")), tostring(W:GetAttribute("Night")), tostring(W:GetAttribute("Phase")), tostring(#journal), tostring(sheetVer), tostring(#(UIKit.Tapes or {})) }, "|")
+			for _, o in ipairs(orders) do
+				key ..= o.Id .. o.State
+			end
+			for _, id in ipairs({ "Dough", "Cheese", "Mushroom", "Salt", "Bell", "Lamp" }) do
+				key ..= "|" .. tostring(W:GetAttribute("Stock_" .. id))
+			end
+			for _, u in ipairs(ToolData.Upgrades) do
+				key ..= tostring(W:GetAttribute("Upg_" .. u.Id))
+			end
+			for _, pl in ipairs(Players:GetPlayers()) do
+				key ..= tostring(pl:GetAttribute("Roles"))
+			end
+			if key ~= last then
+				last = key
+				for _, r in pairs(refreshers) do
+					r()
+				end
+			end
+			task.wait(0.3)
+		end
+	end)
+end
+
+UIKit.OpenPCApp = open
+Net.Event("OpenPC").OnClientEvent:Connect(function()
+	open()
+end)
+Net.Event("OpenCameras").OnClientEvent:Connect(function()
+	open("cams")
+end)
+Net.Event("OpenKitchen").OnClientEvent:Connect(function()
+	open("kitchen")
+end)
+
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX2034"><Properties><string name="Name">Effects</string><ProtectedString name="Source">-- Effects (LocalScript) : grain VHS, intro / échec de nuit, jumpscares, pluie, sons et musique.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
