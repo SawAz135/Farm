@@ -2051,48 +2051,6 @@ local function pictureLight(f, x, y, z, side, w)
 	end
 end
 
-local function chandelier(f, x, z)
-	local top = CEIL
-	-- rosace au plafond
-	Kit.cylinder(f, "CeilingRose", 0.08, 3.4, Vector3.new(x, top - 0.06, z), C.DarkWood, WOOD)
-	Kit.cylinder(f, "CeilingRose", 0.08, 2.6, Vector3.new(x, top - 0.12, z), GOLD, METAL)
-	Kit.cylinder(f, "CeilingRose", 0.08, 1.8, Vector3.new(x, top - 0.18, z), Color3.fromRGB(150, 110, 70), WOOD)
-	-- chaîne et coupole
-	Kit.cylinder(f, "ChandChain", 3.0, 0.1, Vector3.new(x, top - 1.7, z), BRASS, METAL)
-	Kit.cylinder(f, "ChandCanopy", 0.35, 1.0, Vector3.new(x, top - 0.3, z), BRASS, METAL)
-	Kit.ball(f, "ChandHub", 0.9, Vector3.new(x, top - 3.3, z), BRASS, METAL)
-
-	-- globe central lumineux (porte la lumière)
-	local globe = Kit.ball(f, "PendantGlobe", 1.5, Vector3.new(x, top - 4.2, z), C.Cream, NEON)
-	Kit.light(globe, 22, 1.1, C.Warm)
-	Kit.part(f, "ChandFinial", Vector3.new(0.25, 0.7, 0.25), Vector3.new(x, top - 5.25, z), BRASS, METAL)
-	Kit.ball(f, "ChandFinialBall", 0.45, Vector3.new(x, top - 5.7, z), GOLD, METAL)
-
-	-- six bras avec bougies et pampilles en verre
-	local radius = 2.3
-	local ringY = top - 4.0
-	local pts = {}
-	for i = 0, 11 do
-		local a = i / 12 * math.pi * 2
-		pts[i + 1] = Vector3.new(x + math.cos(a) * radius, ringY, z + math.sin(a) * radius)
-	end
-	for i = 1, 12 do
-		local nxt = pts[i % 12 + 1]
-		Kit.beam(f, "ChandRing", pts[i], nxt, 0.12, BRASS, METAL)
-	end
-	for i = 0, 5 do
-		local a = i / 6 * math.pi * 2
-		local tip = Vector3.new(x + math.cos(a) * radius, ringY, z + math.sin(a) * radius)
-		Kit.beam(f, "ChandArm", Vector3.new(x, top - 3.4, z), tip, 0.14, BRASS, METAL)
-		Kit.cylinder(f, "ChandCup", 0.25, 0.4, tip + Vector3.new(0, 0.15, 0), BRASS, METAL)
-		Kit.cylinder(f, "ChandCandle", 0.7, 0.2, tip + Vector3.new(0, 0.6, 0), Color3.fromRGB(240, 232, 210), Enum.Material.SmoothPlastic)
-		Kit.ball(f, "ChandFlame", 0.32, tip + Vector3.new(0, 1.1, 0), C.Cream, NEON)
-		local drop = Kit.ball(f, "ChandDrop", 0.3, tip + Vector3.new(0, -0.45, 0), Color3.fromRGB(205, 225, 235), Enum.Material.Glass)
-		drop.Transparency = 0.3
-		Kit.part(f, "ChandDropWire", Vector3.new(0.04, 0.3, 0.04), tip + Vector3.new(0, -0.2, 0), BRASS, METAL)
-	end
-end
-
 local function pottedPalm(f, x, z)
 	Kit.cylinder(f, "PalmPot", 1.8, 2.0, Vector3.new(x, FH + 0.9, z), Color3.fromRGB(104, 58, 38), Enum.Material.Concrete)
 	Kit.cylinder(f, "PalmPotRim", 0.25, 2.3, Vector3.new(x, FH + 1.85, z), GOLD, METAL)
@@ -2167,10 +2125,27 @@ local function buildShell(f)
 			part(f, "CofferTrimS", Vector3.new(w, 0.1, 0.1), Vector3.new(cx, CEIL - 0.08, cz + d / 2), GOLD, METAL)
 			part(f, "CofferTrimW", Vector3.new(0.1, 0.1, d), Vector3.new(cx - w / 2, CEIL - 0.08, cz), GOLD, METAL)
 			part(f, "CofferTrimE", Vector3.new(0.1, 0.1, d), Vector3.new(cx + w / 2, CEIL - 0.08, cz), GOLD, METAL)
-			if not (j == 2 and i >= 2 and i <= 4) then
-				Kit.cylinder(f, "CofferRose", 0.1, 1.1, Vector3.new(cx, CEIL - 0.1, cz), GOLD, METAL)
-				Kit.cylinder(f, "CofferRose", 0.1, 0.6, Vector3.new(cx, CEIL - 0.15, cz), C.DarkWood, WOOD)
+			-- Dalle lumineuse encastrée (néon d'hôpital) : lumière blanche froide, rien ne pend
+			local lw = math.min(w - 1.0, 3.2)
+			local ld = math.min(d - 1.2, 4.4)
+			local tube = part(f, "FluoPanel", Vector3.new(lw, 0.08, ld), Vector3.new(cx, CEIL - 0.1, cz), Color3.fromRGB(240, 246, 255), NEON)
+			local grey = Color3.fromRGB(176, 178, 182)
+			part(f, "FluoFrame", Vector3.new(lw + 0.2, 0.1, 0.1), Vector3.new(cx, CEIL - 0.12, cz - ld / 2 - 0.05), grey, METAL)
+			part(f, "FluoFrame", Vector3.new(lw + 0.2, 0.1, 0.1), Vector3.new(cx, CEIL - 0.12, cz + ld / 2 + 0.05), grey, METAL)
+			part(f, "FluoFrame", Vector3.new(0.1, 0.1, ld), Vector3.new(cx - lw / 2 - 0.05, CEIL - 0.12, cz), grey, METAL)
+			part(f, "FluoFrame", Vector3.new(0.1, 0.1, ld), Vector3.new(cx + lw / 2 + 0.05, CEIL - 0.12, cz), grey, METAL)
+			for k = 1, 3 do
+				part(f, "FluoGrid", Vector3.new(lw, 0.09, 0.04), Vector3.new(cx, CEIL - 0.11, cz - ld / 2 + k * ld / 4), Color3.fromRGB(205, 212, 222), Enum.Material.SmoothPlastic)
 			end
+			local sl = Instance.new("SurfaceLight")
+			sl.Name = "FluoLight"
+			sl.Face = Enum.NormalId.Bottom
+			sl.Range = 20
+			sl.Angle = 140
+			sl.Brightness = 1.6
+			sl.Color = Color3.fromRGB(235, 244, 255)
+			sl.Shadows = false
+			sl.Parent = tube
 		end
 	end
 
@@ -2225,10 +2200,6 @@ local function buildShell(f)
 		part(f, "RugFringe", Vector3.new(0.5, 0.04, 0.08), Vector3.new(CX + 8.75, FH + 0.04, z), Color3.fromRGB(190, 160, 100), Enum.Material.Fabric)
 	end
 
-	-- Chandeliers dans les caissons du milieu
-	for _, x in ipairs({ CX - 5.1, CX, CX + 5.1 }) do
-		chandelier(f, x, 4)
-	end
 end
 
 ---------------------------------------------------------------------------
@@ -2491,17 +2462,7 @@ local function buildCounter(f)
 	part(f, "CounterTopEdge", Vector3.new(10, 0.15, 0.15), Vector3.new(-15.9, FH + 2.58, -6.45), C.Gold, METAL)
 	part(f, "CounterTopEdgeGold", Vector3.new(10, 0.08, 0.08), Vector3.new(-15.9, FH + 3.02, -6.45), GOLD, METAL)
 	part(f, "CounterPlinth", Vector3.new(9.4, 0.4, 2.1), Vector3.new(-15.9, FH + 0.2, -5.2), Color3.fromRGB(30, 18, 12), WOOD)
-	for _, x in ipairs({ -20.2, -11.6 }) do
-		part(f, "CounterPilaster", Vector3.new(0.5, 2.2, 0.2), Vector3.new(x, FH + 1.3, -6.15), C.MidWood, WOOD)
-		Kit.ball(f, "CounterPilasterBall", 0.35, Vector3.new(x, FH + 2.5, -6.2), GOLD, METAL)
-	end
 	addCounterFront(counter)
-
-	-- Repose-pieds en laiton devant le comptoir
-	Kit.beam(f, "FootRail", Vector3.new(-20.0, FH + 0.55, -6.55), Vector3.new(-11.8, FH + 0.55, -6.55), 0.2, BRASS, METAL)
-	for _, x in ipairs({ -20.0, -15.9, -11.8 }) do
-		part(f, "FootRailPost", Vector3.new(0.14, 0.14, 0.45), Vector3.new(x, FH + 0.55, -6.35), BRASS, METAL)
-	end
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "RoomPrompt"
@@ -2520,15 +2481,6 @@ local function buildCounter(f)
 		part(f, "BlotterCorner", Vector3.new(0.3, 0.07, 0.3), Vector3.new(-17.1 + c[1], TOP + 0.035, -5.4 + c[2]), GOLD, METAL)
 	end
 	openBook(f, -17.1, TOP + 0.06, -5.4)
-	Kit.cylinder(f, "PenHolder", 0.5, 0.35, Vector3.new(-15.6, TOP + 0.25, -4.5), BRASS, METAL)
-	Kit.beam(f, "Pen", Vector3.new(-15.6, TOP + 0.45, -4.5), Vector3.new(-15.4, TOP + 0.95, -4.35), 0.06, DARK, Enum.Material.SmoothPlastic)
-	-- plateau avec des clés de chambre
-	part(f, "KeyTray", Vector3.new(1.4, 0.1, 0.8), Vector3.new(-14.3, TOP + 0.05, -6.0), Color3.fromRGB(36, 24, 16), WOOD)
-	for i = 0, 2 do
-		Kit.beam(f, "KeyOnTray", Vector3.new(-14.7 + i * 0.4, TOP + 0.12, -5.85), Vector3.new(-14.7 + i * 0.4, TOP + 0.12, -6.15), 0.08, BRASS, METAL)
-		Kit.ball(f, "KeyHead", 0.2, Vector3.new(-14.7 + i * 0.4, TOP + 0.14, -6.2), BRASS, METAL)
-	end
-
 	-- Cadre avec les règles de la nuit (à gauche)
 	part(f, "NoticeFrame", Vector3.new(2.4, 3.1, 0.2), Vector3.new(-26, FH + 6, -4.8), C.DarkWood, WOOD)
 	part(f, "NoticeGold", Vector3.new(2.6, 3.3, 0.1), Vector3.new(-26, FH + 6, -4.88), GOLD, METAL)
@@ -2610,18 +2562,6 @@ local function buildCounter(f)
 	label.Text = "REGISTRE"
 	label.Parent = sgui
 
-	-- Fauteuil de réceptionniste derrière le comptoir
-	swivelChair(f, -16.5, -2.1)
-
-	-- Petite table ronde avec téléphone à cadran, cendrier et lampe
-	local tbx, tbz = -25.2, -2.6
-	Kit.cylinder(f, "SideTableTop", 0.2, 2.6, Vector3.new(tbx, FH + 2.6, tbz), C.LightWood, WOOD)
-	Kit.cylinder(f, "SideTableRim", 0.1, 2.7, Vector3.new(tbx, FH + 2.5, tbz), GOLD, METAL)
-	Kit.cylinder(f, "SideTableStem", 2.4, 0.3, Vector3.new(tbx, FH + 1.3, tbz), C.DarkWood, WOOD)
-	Kit.cylinder(f, "SideTableBase", 0.2, 1.8, Vector3.new(tbx, FH + 0.1, tbz), C.DarkWood, WOOD)
-	rotaryPhone(f, tbx - 0.2, FH + 2.7, tbz)
-	Kit.cylinder(f, "Ashtray", 0.12, 0.7, Vector3.new(tbx + 0.9, FH + 2.76, tbz + 0.4), Color3.fromRGB(60, 80, 90), Enum.Material.Glass)
-	Kit.cylinder(f, "Cigarette", 0.4, 0.06, Vector3.new(tbx + 0.9, FH + 2.84, tbz + 0.4), Color3.fromRGB(230, 226, 214), Enum.Material.SmoothPlastic)
 end
 
 ---------------------------------------------------------------------------
@@ -2730,11 +2670,11 @@ local function buildWallDecor(f)
 	Kit.painting(f, Vector3.new(XW + 0.7, FH + 11.2, 4.5), Vector3.new(1, 0, 0), 1.6, 1.6, 23)
 
 	-- Appliques : 2 à l'ouest, 2 à l'est (une lumière sur chaque)
-	sconce(f, WI + 0.06, FH + 6.8, 2.2, 1, true)
+	sconce(f, WI + 0.06, FH + 6.8, 2.2, 1, false)
 	sconce(f, WI + 0.06, FH + 6.8, 6.6, 1, false)
-	sconce(f, WI + 0.06, FH + 6.8, 11.6, 1, true)
-	sconce(f, EI - 0.06, FH + 7.2, -1.2, -1, true)
-	sconce(f, EI - 0.06, FH + 7.2, 11.8, -1, true)
+	sconce(f, WI + 0.06, FH + 6.8, 11.6, 1, false)
+	sconce(f, EI - 0.06, FH + 7.2, -1.2, -1, false)
+	sconce(f, EI - 0.06, FH + 7.2, 11.8, -1, false)
 
 	-- Plantes dans les coins
 	pottedPalm(f, -32.0, -3.2)
@@ -2749,7 +2689,7 @@ local function buildGuestLight(f)
 	-- Aucune marque au sol : on ne voit plus où les PNJ vont s'arrêter.
 	local p = Config.Layout.WaitSpot
 	local fixture = part(f, "GuestLightFixture", Vector3.new(1.2, 0.5, 1.2), Vector3.new(p.X, FH + 12.7, p.Z), BRASS, METAL)
-	part(f, "GuestLightLens", Vector3.new(0.9, 0.06, 0.9), Vector3.new(p.X, FH + 12.42, p.Z), C.Cream, NEON)
+	part(f, "GuestLightLens", Vector3.new(0.9, 0.06, 0.9), Vector3.new(p.X, FH + 12.42, p.Z), Color3.fromRGB(240, 246, 255), NEON)
 	local sp = Instance.new("SpotLight")
 	sp.Name = "GuestSpotLight"
 	sp.Face = Enum.NormalId.Bottom
