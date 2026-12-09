@@ -946,7 +946,7 @@ local function newCode()
 			return code
 		end
 	end
-	return tostring(math.random(1000, 9999))
+	return "ZZZZ" -- ne devrait jamais arriver (331 776 combinaisons de 4 lettres)
 end
 
 local function stateOf(g)
@@ -10926,13 +10926,20 @@ end
 apply(GameMode.Get())
 GameMode.OnChanged(apply)
 </ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX9007"><Properties><string name="Name">LobbyClient</string><bool name="Disabled">true</bool><ProtectedString name="Source">-- LobbyClient (LocalScript dans StarterPlayer &gt; StarterPlayerScripts)
--- Écran de lobby style Windows XP : bureau, fenêtre, groupe d'amis, barre des tâches, menu Démarrer.
+-- Lobby style Windows XP, refait : grand, lisible, souris libre, manette (PS5 / Xbox), tactile.
 -- Éteint au départ : c'est ModeLoader qui l'allume quand le serveur est un lobby.
+--
+-- Manette : stick / croix = naviguer, ✕ (A) = valider, ○ (B) = retour, □ (X) = effacer, △ (Y) = actualiser.
+-- Souris / clavier : clique, ou tape le code du groupe directement.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local SoundService = game:GetService("SoundService")
 
 local player = Players.LocalPlayer
 local Remote = ReplicatedStorage:WaitForChild("LobbyRemote")
@@ -10944,10 +10951,23 @@ pcall(function()
 end)
 
 ---------------------------------------------------------------------------
+-- Souris libre (le jeu verrouille la caméra en première personne : pas dans le lobby)
+---------------------------------------------------------------------------
+local originalCameraMode = player.CameraMode
+player.CameraMode = Enum.CameraMode.Classic
+local function freeMouse()
+	UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+	UserInputService.MouseIconEnabled = true
+end
+RunService:BindToRenderStep("TerminusLobbyMouse", Enum.RenderPriority.Last.Value + 1, freeMouse)
+
+---------------------------------------------------------------------------
 -- Outils
 ---------------------------------------------------------------------------
 local FONT = Enum.Font.SourceSans
 local FONT_B = Enum.Font.SourceSansBold
+local LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+local CODE_LEN = 4
 
 local function new(class, props, parent)
 	local o = Instance.new(class)
@@ -10978,14 +10998,14 @@ local function corner(obj, r)
 end
 
 local function stroke(obj, color, th)
-	new("UIStroke", { Color = color, Thickness = th or 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, obj)
+	return new("UIStroke", { Color = color, Thickness = th or 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, obj)
 end
 
 local function text(parent, props)
 	local t = {
 		BackgroundTransparency = 1,
 		Font = FONT,
-		TextSize = 16,
+		TextSize = 18,
 		TextColor3 = rgb(0, 0, 0),
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}
@@ -10995,61 +11015,31 @@ local function text(parent, props)
 	return new("TextLabel", t, parent)
 end
 
--- Bouton XP (beige arrondi, survol orange)
-local function xpButton(parent, label, size, pos, onClick)
-	local b = new("TextButton", {
-		Text = label,
-		Font = FONT,
-		TextSize = 16,
-		TextColor3 = rgb(0, 0, 0),
-		Size = size,
-		Position = pos,
-		AutoButtonColor = false,
-		BackgroundColor3 = rgb(245, 244, 238),
-	}, parent)
-	corner(b, 4)
-	local st = new("UIStroke", { Color = rgb(0, 60, 116), Thickness = 1 }, b)
-	gradient(b, rgb(255, 255, 255), rgb(236, 235, 230), rgb(214, 208, 197), 90)
-	b.MouseEnter:Connect(function()
-		st.Color = rgb(242, 160, 40)
-	end)
-	b.MouseLeave:Connect(function()
-		st.Color = rgb(0, 60, 116)
-	end)
-	b.MouseButton1Click:Connect(function()
-		if onClick then
-			onClick()
-		end
-	end)
-	return b
+-- Cadre orange autour du bouton choisi à la manette
+local selImg = new("Frame", { BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1) }, nil)
+stroke(selImg, rgb(255, 170, 30), 4)
+corner(selImg, 8)
+
+-- Manette ou télé ?
+local tenFoot = GuiService:IsTenFootInterface()
+local usingPad = tenFoot
+do
+	local t = UserInputService:GetLastInputType()
+	if t and string.find(t.Name, "Gamepad") then
+		usingPad = true
+	end
 end
 
-local function link(parent, label, pos, onClick)
-	local b = new("TextButton", {
-		Text = label,
-		Font = FONT,
-		TextSize = 16,
-		TextColor3 = rgb(33, 69, 190),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -16, 0, 22),
-		Position = pos,
-		AutoButtonColor = false,
-	}, parent)
-	b.MouseEnter:Connect(function()
-		b.TextColor3 = rgb(80, 130, 240)
-		b.Font = FONT_B
-	end)
-	b.MouseLeave:Connect(function()
-		b.TextColor3 = rgb(33, 69, 190)
-		b.Font = FONT
-	end)
-	b.MouseButton1Click:Connect(onClick)
-	return b
-end
+-- Variables d'état (déclarées tout de suite : les fonctions plus bas les utilisent)
+local view = "home"
+local currentGroup = nil
+local code = ""
+local launching = false
+local messageClose = nil
+local showView, updateHints, focusDefault, submitCode
 
 ---------------------------------------------------------------------------
--- Écran + bureau (fond « colline verte »)
+-- Écran + échelle automatique (téléphone, PC, télé)
 ---------------------------------------------------------------------------
 local gui = new("ScreenGui", {
 	Name = "XPLobby",
@@ -11059,7 +11049,35 @@ local gui = new("ScreenGui", {
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 }, player:WaitForChild("PlayerGui"))
 
-local desktop = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(60, 140, 230), BorderSizePixel = 0 }, gui)
+-- bouton invisible « Modal » : libère aussi la souris
+new("TextButton", { Text = "", Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1, Modal = true, Selectable = false }, gui)
+
+local W, H = 920, 560
+local TITLE, HINT = 34, 36
+local BODY = H - TITLE - HINT
+local SIDE = 250
+local CW = W - SIDE
+
+local scalers = {}
+local function currentScale()
+	local cam = workspace.CurrentCamera
+	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+	local s = math.min(vp.X * 0.96 / W, vp.Y / (H + 70))
+	if tenFoot then
+		s = s * 0.92
+	end
+	return math.clamp(s, 0.45, 2.2)
+end
+local function scaled(frame)
+	local u = new("UIScale", { Scale = currentScale() }, frame)
+	table.insert(scalers, u)
+	return u
+end
+
+---------------------------------------------------------------------------
+-- Bureau (fond « colline verte »)
+---------------------------------------------------------------------------
+local desktop = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(60, 140, 230), BorderSizePixel = 0, ZIndex = 1 }, gui)
 gradient(desktop, rgb(40, 110, 220), rgb(150, 200, 245), nil, 90)
 for _, c in ipairs({ { 0.12, 0.12, 0.2, 0.07 }, { 0.5, 0.2, 0.26, 0.08 }, { 0.78, 0.1, 0.18, 0.06 }, { 0.33, 0.32, 0.15, 0.05 } }) do
 	local cl = new("Frame", {
@@ -11078,219 +11096,220 @@ local hill = new("Frame", { Size = UDim2.fromScale(2.1, 1.1), Position = UDim2.f
 corner(hill, 700)
 gradient(hill, rgb(120, 200, 70), rgb(40, 120, 35), nil, 90)
 
--- Icônes du bureau
-local windowFrame -- défini plus bas
-local openWindow
-
-local function desktopIcon(emoji, label, row, onOpen)
-	local holder = new("TextButton", {
-		Text = "",
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(86, 84),
-		Position = UDim2.fromOffset(14, 14 + (row - 1) * 92),
-		AutoButtonColor = false,
-	}, desktop)
-	text(holder, { Text = emoji, TextSize = 40, Size = UDim2.new(1, 0, 0, 50), TextXAlignment = Enum.TextXAlignment.Center })
-	text(holder, {
+---------------------------------------------------------------------------
+-- Boutons XP
+---------------------------------------------------------------------------
+-- style : "normal" (beige), "primary" (vert), "nav" (gros bouton du menu de gauche)
+local function xpButton(parent, label, size, pos, onClick, style)
+	style = style or "normal"
+	local b = new("TextButton", {
 		Text = label,
-		TextColor3 = rgb(255, 255, 255),
-		TextStrokeTransparency = 0.4,
-		TextStrokeColor3 = rgb(0, 20, 80),
-		TextSize = 15,
-		Size = UDim2.new(1, 0, 0, 30),
-		Position = UDim2.fromOffset(0, 52),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextWrapped = true,
-	})
-	local last = 0
-	holder.MouseButton1Click:Connect(function()
-		holder.BackgroundTransparency = 0.7
-		holder.BackgroundColor3 = rgb(40, 90, 210)
-		if os.clock() - last &lt; 0.5 and onOpen then
-			onOpen()
-		end
-		last = os.clock()
-		task.delay(0.6, function()
-			holder.BackgroundTransparency = 1
-		end)
+		Font = (style == "normal") and FONT or FONT_B,
+		TextSize = (style == "nav" and 24) or (style == "primary" and 26) or 20,
+		TextColor3 = (style == "primary" and rgb(255, 255, 255)) or (style == "nav" and rgb(0, 48, 150)) or rgb(0, 0, 0),
+		Size = size,
+		Position = pos,
+		AutoButtonColor = false,
+		BackgroundColor3 = rgb(245, 244, 238),
+		SelectionImageObject = selImg,
+	}, parent)
+	corner(b, 8)
+	local st = stroke(b, style == "primary" and rgb(20, 90, 20) or rgb(0, 60, 116), 2)
+	if style == "primary" then
+		gradient(b, rgb(110, 210, 100), rgb(52, 160, 52), rgb(34, 118, 34), 90)
+	elseif style == "nav" then
+		gradient(b, rgb(255, 255, 255), rgb(226, 234, 252), rgb(196, 211, 247), 90)
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		new("UIPadding", { PaddingLeft = UDim.new(0, 16) }, b)
+	else
+		gradient(b, rgb(255, 255, 255), rgb(236, 235, 230), rgb(214, 208, 197), 90)
+	end
+	b.MouseEnter:Connect(function()
+		st.Color = rgb(242, 160, 40)
 	end)
+	b.MouseLeave:Connect(function()
+		st.Color = style == "primary" and rgb(20, 90, 20) or rgb(0, 60, 116)
+	end)
+	b.Activated:Connect(function()
+		if onClick then
+			onClick()
+		end
+	end)
+	return b
 end
 
 ---------------------------------------------------------------------------
 -- Boîte de message XP
 ---------------------------------------------------------------------------
 local function messageBox(title, body)
-	local shade = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(0, 0, 0), BackgroundTransparency = 0.6, ZIndex = 50, Active = true }, gui)
+	if messageClose then
+		messageClose()
+	end
+	local shade = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(0, 0, 0), BackgroundTransparency = 0.55, ZIndex = 50, Active = true }, gui)
 	local box = new("Frame", {
-		Size = UDim2.fromOffset(380, 160),
+		Size = UDim2.fromOffset(500, 230),
 		Position = UDim2.fromScale(0.5, 0.5),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		BackgroundColor3 = rgb(236, 233, 216),
 		BorderSizePixel = 0,
-		ZIndex = 51,
 	}, shade)
-	corner(box, 6)
+	scaled(box)
+	corner(box, 8)
 	stroke(box, rgb(0, 60, 200), 3)
-	local bar = new("Frame", { Size = UDim2.new(1, 0, 0, 28), BackgroundColor3 = rgb(0, 84, 227), BorderSizePixel = 0, ZIndex = 52 }, box)
-	corner(bar, 6)
+	local bar = new("Frame", { Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = rgb(0, 84, 227), BorderSizePixel = 0 }, box)
+	corner(bar, 8)
 	gradient(bar, rgb(61, 149, 255), rgb(0, 88, 238), rgb(0, 70, 200), 90)
-	text(bar, { Text = title, Font = FONT_B, TextColor3 = rgb(255, 255, 255), TextSize = 17, Size = UDim2.new(1, -40, 1, 0), Position = UDim2.fromOffset(10, 0), ZIndex = 53 })
-	local icon = new("Frame", { Size = UDim2.fromOffset(38, 38), Position = UDim2.fromOffset(18, 46), BackgroundColor3 = rgb(210, 40, 30), BorderSizePixel = 0, ZIndex = 52 }, box)
-	corner(icon, 19)
-	text(icon, { Text = "✕", Font = FONT_B, TextSize = 24, TextColor3 = rgb(255, 255, 255), Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 53 })
-	text(box, { Text = body, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, -90, 0, 70), Position = UDim2.fromOffset(70, 42), ZIndex = 52 })
-	local ok = xpButton(box, "OK", UDim2.fromOffset(86, 26), UDim2.new(0.5, -43, 1, -38), function()
+	text(bar, { Text = title, Font = FONT_B, TextColor3 = rgb(255, 255, 255), TextSize = 20, Size = UDim2.new(1, -20, 1, 0), Position = UDim2.fromOffset(12, 0) })
+	local icon = new("Frame", { Size = UDim2.fromOffset(50, 50), Position = UDim2.fromOffset(22, 60), BackgroundColor3 = rgb(210, 40, 30), BorderSizePixel = 0 }, box)
+	corner(icon, 25)
+	text(icon, { Text = "✕", Font = FONT_B, TextSize = 30, TextColor3 = rgb(255, 255, 255), Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center })
+	text(box, { Text = body, TextSize = 20, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, -110, 0, 100), Position = UDim2.fromOffset(88, 56) })
+	local function close()
+		messageClose = nil
 		shade:Destroy()
-	end)
-	ok.ZIndex = 53
+		if usingPad and focusDefault then
+			focusDefault()
+		end
+	end
+	messageClose = close
+	local ok = xpButton(box, "OK", UDim2.fromOffset(130, 44), UDim2.new(0.5, -65, 1, -62), close)
+	if usingPad then
+		GuiService.SelectedObject = ok
+	end
 end
 
 ---------------------------------------------------------------------------
 -- Fenêtre principale
 ---------------------------------------------------------------------------
-local W, H = 780, 480
-local win = new("Frame", {
+local stage = new("Frame", {
 	Name = "Window",
 	Size = UDim2.fromOffset(W, H),
-	Position = UDim2.new(0.5, -W / 2, 0.5, -H / 2 - 20),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
 	BackgroundColor3 = rgb(236, 233, 216),
 	BorderSizePixel = 0,
 	ZIndex = 5,
 }, gui)
-windowFrame = win
-corner(win, 8)
-stroke(win, rgb(0, 60, 200), 3)
+scaled(stage)
+corner(stage, 10)
+stroke(stage, rgb(0, 60, 200), 4)
 
-local titleBar = new("Frame", { Size = UDim2.new(1, 0, 0, 32), BackgroundColor3 = rgb(0, 84, 227), BorderSizePixel = 0, ZIndex = 6, Active = true }, win)
-corner(titleBar, 8)
+local titleBar = new("Frame", { Size = UDim2.new(1, 0, 0, TITLE), BackgroundColor3 = rgb(0, 84, 227), BorderSizePixel = 0 }, stage)
+corner(titleBar, 10)
 gradient(titleBar, rgb(61, 149, 255), rgb(0, 88, 238), rgb(0, 66, 190), 90)
-text(titleBar, { Text = "🏨", TextSize = 20, Size = UDim2.fromOffset(28, 32), Position = UDim2.fromOffset(8, 0), ZIndex = 7 })
-text(titleBar, { Text = Config.GameName .. " — Hôtel de nuit", Font = FONT_B, TextSize = 18, TextColor3 = rgb(255, 255, 255), Size = UDim2.new(1, -140, 1, 0), Position = UDim2.fromOffset(38, 0), ZIndex = 7 })
+text(titleBar, { Text = "🏨", TextSize = 22, Size = UDim2.fromOffset(30, TITLE), Position = UDim2.fromOffset(10, 0) })
+text(titleBar, { Text = Config.GameName .. " — Hôtel de nuit", Font = FONT_B, TextSize = 20, TextColor3 = rgb(255, 255, 255), Size = UDim2.new(1, -150, 1, 0), Position = UDim2.fromOffset(42, 0) })
 
-local function captionButton(label, x, color, onClick)
+local function captionButton(label, x, color, msg)
 	local b = new("TextButton", {
-		Text = label,
-		Font = FONT_B,
-		TextSize = 16,
-		TextColor3 = rgb(255, 255, 255),
-		Size = UDim2.fromOffset(26, 24),
-		Position = UDim2.new(1, x, 0, 4),
-		BackgroundColor3 = color,
-		AutoButtonColor = true,
-		ZIndex = 7,
+		Text = label, Font = FONT_B, TextSize = 18, TextColor3 = rgb(255, 255, 255),
+		Size = UDim2.fromOffset(28, 24), Position = UDim2.new(1, x, 0, 5),
+		BackgroundColor3 = color, AutoButtonColor = true, Selectable = false,
 	}, titleBar)
 	corner(b, 4)
 	stroke(b, rgb(255, 255, 255), 1)
-	b.MouseButton1Click:Connect(onClick)
-	return b
-end
-captionButton("–", -92, rgb(40, 110, 240), function()
-	win.Visible = false
-end)
-captionButton("▢", -62, rgb(40, 110, 240), function()
-	win.Position = UDim2.new(0.5, -W / 2, 0.5, -H / 2 - 20)
-end)
-captionButton("✕", -32, rgb(214, 70, 40), function()
-	win.Visible = false
-end)
-
--- déplacer la fenêtre
-do
-	local dragging, startPos, startMouse
-	titleBar.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			startMouse = input.Position
-			startPos = win.Position
-		end
-	end)
-	UserInputService.InputChanged:Connect(function(input)
-		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-			local d = input.Position - startMouse
-			win.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-		end
-	end)
-	UserInputService.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = false
-		end
+	b.Activated:Connect(function()
+		messageBox("Terminus 1987", msg)
 	end)
 end
+captionButton("–", -100, rgb(40, 110, 240), "Impossible de réduire : l'hôtel t'attend.")
+captionButton("▢", -68, rgb(40, 110, 240), "La fenêtre est déjà à la bonne taille.")
+captionButton("✕", -36, rgb(214, 70, 40), "Terminus 1987 ne peut pas être fermé. Il fait trop sombre dehors…")
 
--- panneau de gauche (tâches)
-local left = new("Frame", { Size = UDim2.new(0, 210, 1, -32), Position = UDim2.fromOffset(0, 32), BackgroundColor3 = rgb(123, 162, 231), BorderSizePixel = 0, ZIndex = 6 }, win)
-gradient(left, rgb(123, 162, 231), rgb(99, 113, 214), nil, 90)
+-- barre d'aide en bas (touches de la manette ou souris)
+local hintBar = new("Frame", { Size = UDim2.new(1, 0, 0, HINT), Position = UDim2.new(0, 0, 1, -HINT), BackgroundColor3 = rgb(222, 219, 203), BorderSizePixel = 0 }, stage)
+new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 10), VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }, hintBar)
+new("UIPadding", { PaddingLeft = UDim.new(0, 14) }, hintBar)
 
-local function taskBox(title, y, h)
-	local box = new("Frame", { Size = UDim2.new(1, -20, 0, h), Position = UDim2.fromOffset(10, y), BackgroundColor3 = rgb(214, 223, 247), BorderSizePixel = 0, ZIndex = 7 }, left)
-	corner(box, 6)
-	local head = new("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundColor3 = rgb(255, 255, 255), BorderSizePixel = 0, ZIndex = 8 }, box)
-	corner(head, 6)
-	gradient(head, rgb(255, 255, 255), rgb(198, 211, 247), nil, 0)
-	text(head, { Text = title, Font = FONT_B, TextColor3 = rgb(33, 69, 190), TextSize = 16, Size = UDim2.new(1, -10, 1, 0), Position = UDim2.fromOffset(10, 0), ZIndex = 9 })
-	local body = new("Frame", { Size = UDim2.new(1, 0, 1, -28), Position = UDim2.fromOffset(8, 28), BackgroundTransparency = 1, ZIndex = 8 }, box)
-	return body
+local function setHints(padItems, mouseText)
+	for _, c in ipairs(hintBar:GetChildren()) do
+		if c:IsA("GuiObject") then
+			c:Destroy()
+		end
+	end
+	if not usingPad then
+		text(hintBar, { Text = mouseText, TextSize = 17, TextColor3 = rgb(70, 70, 70), Size = UDim2.new(1, -20, 1, 0), LayoutOrder = 1 })
+		return
+	end
+	for i, it in ipairs(padItems) do
+		local holder = new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(210, HINT), LayoutOrder = i }, hintBar)
+		local ok, img = pcall(function()
+			return UserInputService:GetImageForKeyCode(it[1])
+		end)
+		if ok and img and img ~= "" then
+			new("ImageLabel", { BackgroundTransparency = 1, Size = UDim2.fromOffset(28, 28), Position = UDim2.fromOffset(0, 4), Image = img }, holder)
+		end
+		text(holder, { Text = it[2], TextSize = 18, Size = UDim2.new(1, -36, 1, 0), Position = UDim2.fromOffset(36, 0) })
+	end
 end
-
--- zone de contenu
-local content = new("Frame", { Size = UDim2.new(1, -210, 1, -32), Position = UDim2.fromOffset(210, 32), BackgroundColor3 = rgb(255, 255, 255), BorderSizePixel = 0, ZIndex = 6, ClipsDescendants = true }, win)
-
-local homeView = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 7 }, content)
-local groupView = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 7, Visible = false }, content)
 
 ---------------------------------------------------------------------------
--- Vue accueil
+-- Panneau de gauche
 ---------------------------------------------------------------------------
-text(homeView, { Text = "Que voulez-vous faire ?", Font = FONT_B, TextSize = 26, TextColor3 = rgb(0, 48, 150), Size = UDim2.new(1, -30, 0, 36), Position = UDim2.fromOffset(20, 14), ZIndex = 8 })
-text(homeView, { Text = "Joue seul ou crée un groupe et partage le code à tes amis.", TextSize = 16, TextColor3 = rgb(70, 70, 70), Size = UDim2.new(1, -30, 0, 22), Position = UDim2.fromOffset(20, 50), ZIndex = 8 })
+local side = new("Frame", { Size = UDim2.fromOffset(SIDE, BODY), Position = UDim2.fromOffset(0, TITLE), BackgroundColor3 = rgb(123, 162, 231), BorderSizePixel = 0 }, stage)
+gradient(side, rgb(123, 162, 231), rgb(80, 100, 205), nil, 90)
 
-local joinBox = new("TextBox", {
-	Text = "",
-	PlaceholderText = "CODE",
-	Font = FONT_B,
-	TextSize = 20,
-	ClearTextOnFocus = false,
-	Size = UDim2.fromOffset(110, 30),
-	Position = UDim2.fromOffset(20, 96),
-	BackgroundColor3 = rgb(255, 255, 255),
-	TextColor3 = rgb(0, 0, 0),
-	ZIndex = 8,
-	MaxVisibleGraphemes = 6,
-}, homeView)
-stroke(joinBox, rgb(127, 157, 185), 1)
-joinBox:GetPropertyChangedSignal("Text"):Connect(function()
-	local t = string.upper(string.gsub(joinBox.Text, "[^%w]", ""))
-	if #t &gt; 6 then
-		t = string.sub(t, 1, 6)
-	end
-	if t ~= joinBox.Text then
-		joinBox.Text = t
-	end
-end)
-local function doJoin()
-	if #joinBox.Text &gt; 0 then
-		Remote:FireServer("Join", joinBox.Text)
-	end
-end
-xpButton(homeView, "Rejoindre", UDim2.fromOffset(100, 30), UDim2.fromOffset(140, 96), doJoin).ZIndex = 8
-xpButton(homeView, "Créer un groupe", UDim2.fromOffset(150, 30), UDim2.fromOffset(255, 96), function()
+text(side, { Text = "🏨", TextSize = 44, Size = UDim2.new(1, 0, 0, 50), Position = UDim2.fromOffset(0, 8), TextXAlignment = Enum.TextXAlignment.Center })
+text(side, { Text = Config.GameName, Font = FONT_B, TextSize = 26, TextColor3 = rgb(255, 255, 255), Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 58), TextXAlignment = Enum.TextXAlignment.Center })
+text(side, { Text = "Hôtel de nuit · 1987", TextSize = 17, TextColor3 = rgb(225, 235, 255), Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 88), TextXAlignment = Enum.TextXAlignment.Center })
+
+local soloBtn = xpButton(side, "🕹   Jouer en solo", UDim2.fromOffset(SIDE - 28, 56), UDim2.fromOffset(14, 130), function()
+	Remote:FireServer("Solo")
+end, "nav")
+local createBtn = xpButton(side, "➕   Créer un groupe", UDim2.fromOffset(SIDE - 28, 56), UDim2.fromOffset(14, 198), function()
 	Remote:FireServer("Create")
-end).ZIndex = 8
+end, "nav")
+local joinNavBtn = xpButton(side, "🔑   Rejoindre (code)", UDim2.fromOffset(SIDE - 28, 56), UDim2.fromOffset(14, 266), function()
+	if currentGroup then
+		Remote:FireServer("Leave")
+	end
+	showView("join")
+end, "nav")
 
-text(homeView, { Text = "Groupes ouverts", Font = FONT_B, TextSize = 18, TextColor3 = rgb(0, 48, 150), Size = UDim2.new(1, -30, 0, 24), Position = UDim2.fromOffset(20, 146), ZIndex = 8 })
+local card = new("Frame", { Size = UDim2.fromOffset(SIDE - 28, 64), Position = UDim2.fromOffset(14, BODY - 78), BackgroundColor3 = rgb(214, 223, 247), BorderSizePixel = 0 }, side)
+corner(card, 8)
+local avatar = new("ImageLabel", { Size = UDim2.fromOffset(48, 48), Position = UDim2.fromOffset(8, 8), BackgroundColor3 = rgb(180, 198, 240), BorderSizePixel = 0 }, card)
+corner(avatar, 6)
+task.spawn(function()
+	local ok, url = pcall(function()
+		return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+	end)
+	if ok and avatar.Parent then
+		avatar.Image = url
+	end
+end)
+text(card, { Text = player.DisplayName, Font = FONT_B, TextSize = 19, TextColor3 = rgb(0, 48, 150), Size = UDim2.new(1, -66, 0, 28), Position = UDim2.fromOffset(62, 8), TextTruncate = Enum.TextTruncate.AtEnd })
+text(card, { Text = "Joueur", TextSize = 16, TextColor3 = rgb(70, 80, 120), Size = UDim2.new(1, -66, 0, 22), Position = UDim2.fromOffset(62, 34) })
+
+---------------------------------------------------------------------------
+-- Zone de contenu (3 vues : accueil, rejoindre, groupe)
+---------------------------------------------------------------------------
+local content = new("Frame", { Size = UDim2.fromOffset(CW, BODY), Position = UDim2.fromOffset(SIDE, TITLE), BackgroundColor3 = rgb(250, 249, 244), BorderSizePixel = 0, ClipsDescendants = true }, stage)
+local homeView = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, content)
+local joinView = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false }, content)
+local groupView = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false }, content)
+
+local function title(parent, str, sub)
+	text(parent, { Text = str, Font = FONT_B, TextSize = 32, TextColor3 = rgb(0, 48, 150), Size = UDim2.new(1, -40, 0, 40), Position = UDim2.fromOffset(24, 12) })
+	if sub then
+		text(parent, { Text = sub, TextSize = 18, TextColor3 = rgb(90, 90, 90), Size = UDim2.new(1, -40, 0, 24), Position = UDim2.fromOffset(24, 52) })
+	end
+end
+
+-- ===== Accueil : groupes ouverts =====
+title(homeView, "Groupes ouverts", "Choisis un groupe pour le rejoindre, ou crée le tien.")
 local listFrame = new("ScrollingFrame", {
-	Size = UDim2.new(1, -40, 1, -230),
-	Position = UDim2.fromOffset(20, 174),
+	Size = UDim2.fromOffset(CW - 48, 318),
+	Position = UDim2.fromOffset(24, 90),
 	BackgroundColor3 = rgb(255, 255, 255),
 	BorderSizePixel = 0,
-	ScrollBarThickness = 8,
+	ScrollBarThickness = 10,
 	CanvasSize = UDim2.fromOffset(0, 0),
 	AutomaticCanvasSize = Enum.AutomaticSize.Y,
-	ZIndex = 8,
 }, homeView)
-stroke(listFrame, rgb(127, 157, 185), 1)
-new("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, listFrame)
-local emptyLabel = text(listFrame, { Text = "  Aucun groupe ouvert pour le moment.", TextColor3 = rgb(120, 120, 120), Size = UDim2.new(1, 0, 0, 28), ZIndex = 9 })
+stroke(listFrame, rgb(127, 157, 185), 2)
+new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, listFrame)
+local emptyLabel = text(listFrame, { Text = "   Aucun groupe ouvert pour le moment.", TextSize = 19, TextColor3 = rgb(120, 120, 120), Size = UDim2.new(1, 0, 0, 44), LayoutOrder = 0 })
 
 local function refreshList(items)
 	for _, c in ipairs(listFrame:GetChildren()) do
@@ -11302,65 +11321,119 @@ local function refreshList(items)
 	for i, g in ipairs(items) do
 		local row = new("TextButton", {
 			Text = "",
-			Size = UDim2.new(1, 0, 0, 30),
-			BackgroundColor3 = (i % 2 == 0) and rgb(240, 244, 255) or rgb(255, 255, 255),
+			Size = UDim2.new(1, -4, 0, 48),
+			BackgroundColor3 = (i % 2 == 0) and rgb(238, 243, 255) or rgb(255, 255, 255),
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			LayoutOrder = i,
-			ZIndex = 9,
+			SelectionImageObject = selImg,
 		}, listFrame)
-		text(row, { Text = "👥  Groupe de " .. g.Host, Size = UDim2.new(0.6, 0, 1, 0), Position = UDim2.fromOffset(8, 0), ZIndex = 10 })
-		text(row, { Text = g.Count .. "/" .. g.Max .. "   " .. g.Code, Font = FONT_B, Size = UDim2.new(0.4, -10, 1, 0), Position = UDim2.fromScale(0.6, 0), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 10 })
+		corner(row, 6)
+		text(row, { Text = "👥  Groupe de " .. g.Host, TextSize = 21, Size = UDim2.new(0.6, 0, 1, 0), Position = UDim2.fromOffset(12, 0) })
+		text(row, { Text = g.Count .. "/" .. g.Max .. "    " .. g.Code, Font = FONT_B, TextSize = 21, Size = UDim2.new(0.4, -14, 1, 0), Position = UDim2.fromScale(0.6, 0), TextXAlignment = Enum.TextXAlignment.Right })
 		row.MouseEnter:Connect(function()
-			row.BackgroundColor3 = rgb(49, 106, 197)
+			row.BackgroundColor3 = rgb(255, 232, 170)
 		end)
 		row.MouseLeave:Connect(function()
-			row.BackgroundColor3 = (i % 2 == 0) and rgb(240, 244, 255) or rgb(255, 255, 255)
+			row.BackgroundColor3 = (i % 2 == 0) and rgb(238, 243, 255) or rgb(255, 255, 255)
 		end)
-		row.MouseButton1Click:Connect(function()
+		row.Activated:Connect(function()
 			Remote:FireServer("Join", g.Code)
 		end)
 	end
 end
 
-xpButton(homeView, "Actualiser", UDim2.fromOffset(100, 28), UDim2.new(1, -120, 1, -44), function()
+xpButton(homeView, "↻   Actualiser", UDim2.fromOffset(190, 46), UDim2.fromOffset(CW - 24 - 190, 426), function()
 	Remote:FireServer("List")
-end).ZIndex = 8
-xpButton(homeView, "Jouer en solo", UDim2.fromOffset(130, 28), UDim2.new(0, 20, 1, -44), function()
-	Remote:FireServer("Solo")
-end).ZIndex = 8
-
----------------------------------------------------------------------------
--- Vue groupe
----------------------------------------------------------------------------
-text(groupView, { Text = "Ton groupe", Font = FONT_B, TextSize = 26, TextColor3 = rgb(0, 48, 150), Size = UDim2.new(1, -30, 0, 36), Position = UDim2.fromOffset(20, 14), ZIndex = 8 })
-local codeLabel = text(groupView, { Text = "Code : ----", Font = Enum.Font.Code, TextSize = 30, TextColor3 = rgb(180, 60, 0), Size = UDim2.new(1, -30, 0, 36), Position = UDim2.fromOffset(20, 52), ZIndex = 8 })
-text(groupView, { Text = "Donne ce code à tes amis : ils le tapent dans « Rejoindre ».", TextSize = 15, TextColor3 = rgb(80, 80, 80), Size = UDim2.new(1, -30, 0, 20), Position = UDim2.fromOffset(20, 90), ZIndex = 8 })
-
-local memberFrame = new("Frame", { Size = UDim2.new(1, -40, 0, 196), Position = UDim2.fromOffset(20, 120), BackgroundColor3 = rgb(255, 255, 255), BorderSizePixel = 0, ZIndex = 8 }, groupView)
-stroke(memberFrame, rgb(127, 157, 185), 1)
-new("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, memberFrame)
-
-local startBtn = xpButton(groupView, "▶  Lancer la partie", UDim2.fromOffset(190, 36), UDim2.new(0, 20, 1, -54), function()
-	Remote:FireServer("Start")
 end)
-startBtn.ZIndex = 8
-startBtn.TextSize = 19
-local waitLabel = text(groupView, { Text = "En attente de l'hôte…", TextColor3 = rgb(90, 90, 90), Size = UDim2.fromOffset(250, 36), Position = UDim2.new(0, 20, 1, -54), ZIndex = 8, Visible = false })
-xpButton(groupView, "Quitter le groupe", UDim2.fromOffset(150, 36), UDim2.new(1, -170, 1, -54), function()
-	Remote:FireServer("Leave")
-end).ZIndex = 8
 
-local currentGroup
-local function showGroup(st)
-	currentGroup = st
-	homeView.Visible = st == nil
-	groupView.Visible = st ~= nil
-	if not st then
-		Remote:FireServer("List")
+-- ===== Rejoindre : code + clavier de lettres =====
+title(joinView, "Rejoindre un groupe", "Tape le code de ton ami (clavier) ou choisis les lettres.")
+local codeBoxes = {}
+do
+	local bw, gap = 72, 12
+	local total = CODE_LEN * bw + (CODE_LEN - 1) * gap
+	local x0 = (CW - total) / 2
+	for i = 1, CODE_LEN do
+		local b = new("Frame", { Size = UDim2.fromOffset(bw, 70), Position = UDim2.fromOffset(x0 + (i - 1) * (bw + gap), 88), BackgroundColor3 = rgb(255, 255, 255), BorderSizePixel = 0 }, joinView)
+		corner(b, 8)
+		stroke(b, rgb(127, 157, 185), 3)
+		local l = text(b, { Text = "", Font = Enum.Font.Code, TextSize = 52, TextColor3 = rgb(180, 60, 0), Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center })
+		codeBoxes[i] = l
+	end
+end
+local function renderCode()
+	for i = 1, CODE_LEN do
+		codeBoxes[i].Text = string.sub(code, i, i)
+	end
+end
+local function addLetter(c)
+	if #code &gt;= CODE_LEN then
 		return
 	end
-	codeLabel.Text = "Code : " .. st.Code
+	code = code .. c
+	renderCode()
+	if #code &gt;= CODE_LEN then
+		submitCode()
+	end
+end
+local function backspace()
+	if #code &gt; 0 then
+		code = string.sub(code, 1, #code - 1)
+		renderCode()
+	end
+end
+submitCode = function()
+	if #code &gt; 0 then
+		Remote:FireServer("Join", code)
+	end
+end
+
+local keyButtons = {}
+do
+	local cols, kw, kh, gap = 6, 64, 54, 8
+	local total = cols * kw + (cols - 1) * gap
+	local x0 = (CW - total) / 2
+	for i = 1, #LETTERS do
+		local ch = string.sub(LETTERS, i, i)
+		local col, row = (i - 1) % cols, (i - 1) // cols
+		keyButtons[ch] = xpButton(joinView, ch, UDim2.fromOffset(kw, kh), UDim2.fromOffset(x0 + col * (kw + gap), 172 + row * (kh + gap)), function()
+			addLetter(ch)
+		end)
+		keyButtons[ch].TextSize = 28
+		keyButtons[ch].Font = FONT_B
+	end
+end
+xpButton(joinView, "⌫   Effacer", UDim2.fromOffset(190, 46), UDim2.fromOffset(CW / 2 - 200, 430), backspace)
+xpButton(joinView, "✔   Rejoindre", UDim2.fromOffset(190, 46), UDim2.fromOffset(CW / 2 + 10, 430), submitCode, "primary").TextSize = 22
+
+-- ===== Groupe =====
+title(groupView, "Ton groupe", nil)
+local codeLabel = text(groupView, { Text = "CODE : ----", Font = Enum.Font.Code, TextSize = 44, TextColor3 = rgb(180, 60, 0), Size = UDim2.new(1, -40, 0, 50), Position = UDim2.fromOffset(24, 54) })
+text(groupView, { Text = "Donne ce code à tes amis : ils le tapent dans « Rejoindre ».", TextSize = 18, TextColor3 = rgb(80, 80, 80), Size = UDim2.new(1, -40, 0, 24), Position = UDim2.fromOffset(24, 108) })
+local memberFrame = new("Frame", { Size = UDim2.fromOffset(CW - 48, 212), Position = UDim2.fromOffset(24, 140), BackgroundColor3 = rgb(255, 255, 255), BorderSizePixel = 0 }, groupView)
+stroke(memberFrame, rgb(127, 157, 185), 2)
+new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, memberFrame)
+
+local startBtn = xpButton(groupView, "▶   Lancer la partie", UDim2.fromOffset(300, 56), UDim2.fromOffset(24, 424), function()
+	Remote:FireServer("Start")
+end, "primary")
+local waitLabel = text(groupView, { Text = "En attente de l'hôte…", TextSize = 22, TextColor3 = rgb(90, 90, 90), Size = UDim2.fromOffset(300, 56), Position = UDim2.fromOffset(24, 424), Visible = false })
+local leaveBtn = xpButton(groupView, "Quitter le groupe", UDim2.fromOffset(220, 56), UDim2.fromOffset(CW - 24 - 220, 424), function()
+	Remote:FireServer("Leave")
+end)
+
+local function showGroup(st)
+	currentGroup = st
+	if not st then
+		if view == "group" then
+			showView("home")
+		end
+		return
+	end
+	code = ""
+	renderCode()
+	codeLabel.Text = "CODE : " .. st.Code
 	local isHost = st.HostId == player.UserId
 	startBtn.Visible = isHost
 	waitLabel.Visible = not isHost
@@ -11371,13 +11444,13 @@ local function showGroup(st)
 	end
 	for i = 1, st.Max do
 		local m = st.Members[i]
-		local row = new("Frame", { Size = UDim2.new(1, 0, 0, 46), BackgroundColor3 = (i % 2 == 0) and rgb(240, 244, 255) or rgb(255, 255, 255), BorderSizePixel = 0, LayoutOrder = i, ZIndex = 9 }, memberFrame)
+		local row = new("Frame", { Size = UDim2.new(1, 0, 0, 48), BackgroundColor3 = (i % 2 == 0) and rgb(238, 243, 255) or rgb(255, 255, 255), BorderSizePixel = 0, LayoutOrder = i }, memberFrame)
 		if m then
-			local img = new("ImageLabel", { Size = UDim2.fromOffset(38, 38), Position = UDim2.fromOffset(6, 4), BackgroundColor3 = rgb(200, 215, 245), BorderSizePixel = 0, ZIndex = 10 }, row)
-			stroke(img, rgb(127, 157, 185), 1)
+			local img = new("ImageLabel", { Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(6, 4), BackgroundColor3 = rgb(200, 215, 245), BorderSizePixel = 0 }, row)
+			corner(img, 6)
 			task.spawn(function()
 				local ok, url = pcall(function()
-					return Players:GetUserThumbnailAsync(m.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size48x48)
+					return Players:GetUserThumbnailAsync(m.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
 				end)
 				if ok and img.Parent then
 					img.Image = url
@@ -11387,63 +11460,197 @@ local function showGroup(st)
 			if m.UserId == st.HostId then
 				nm = "👑 " .. nm .. "  (hôte)"
 			end
-			text(row, { Text = nm, Font = FONT_B, TextSize = 18, Size = UDim2.new(1, -60, 1, 0), Position = UDim2.fromOffset(52, 0), ZIndex = 10 })
+			text(row, { Text = nm, Font = FONT_B, TextSize = 22, Size = UDim2.new(1, -64, 1, 0), Position = UDim2.fromOffset(58, 0) })
 		else
-			text(row, { Text = "Place libre — en attente d'un ami…", TextColor3 = rgb(140, 140, 140), TextSize = 16, Size = UDim2.new(1, -60, 1, 0), Position = UDim2.fromOffset(52, 0), ZIndex = 10 })
+			text(row, { Text = "Place libre — en attente d'un ami…", TextSize = 19, TextColor3 = rgb(140, 140, 140), Size = UDim2.new(1, -64, 1, 0), Position = UDim2.fromOffset(58, 0) })
 		end
 	end
+	showView("group")
 end
 
 ---------------------------------------------------------------------------
--- Panneau de gauche : liens
+-- Vues : affichage, aide, focus manette
 ---------------------------------------------------------------------------
-local tasks = taskBox("Jeu en groupe", 14, 118)
-link(tasks, "➕  Créer un groupe", UDim2.fromOffset(0, 2), function()
-	Remote:FireServer("Create")
-end)
-link(tasks, "🔑  Rejoindre avec un code", UDim2.fromOffset(0, 28), function()
-	if currentGroup then
-		Remote:FireServer("Leave")
+local views = { home = homeView, join = joinView, group = groupView }
+
+updateHints = function()
+	if view == "home" then
+		setHints({ { Enum.KeyCode.ButtonA, "Sélectionner" }, { Enum.KeyCode.ButtonY, "Actualiser" } }, "Clique sur un bouton. Dans « Rejoindre », tu peux taper le code au clavier.")
+	elseif view == "join" then
+		setHints({ { Enum.KeyCode.ButtonA, "Choisir" }, { Enum.KeyCode.ButtonX, "Effacer" }, { Enum.KeyCode.ButtonB, "Retour" } }, "Tape le code au clavier (Retour arrière = effacer) ou clique sur les lettres.")
+	else
+		setHints({ { Enum.KeyCode.ButtonA, "Sélectionner" } }, "Donne le code à tes amis. Seul l'hôte peut lancer la partie.")
 	end
-	joinBox:CaptureFocus()
-end)
-link(tasks, "🕹  Jouer en solo", UDim2.fromOffset(0, 54), function()
-	Remote:FireServer("Solo")
+end
+
+focusDefault = function()
+	if not usingPad then
+		return
+	end
+	local o
+	if view == "home" then
+		o = soloBtn
+	elseif view == "join" then
+		o = keyButtons["A"]
+	else
+		o = (currentGroup and currentGroup.HostId == player.UserId) and startBtn or leaveBtn
+	end
+	task.defer(function()
+		if o and o.Parent and gui.Parent then
+			GuiService.SelectedObject = o
+		end
+	end)
+end
+
+showView = function(name)
+	view = name
+	for k, f in pairs(views) do
+		f.Visible = (k == name)
+	end
+	updateHints()
+	if name == "home" then
+		task.delay(0.5, function()
+			if view == "home" and gui.Parent then
+				Remote:FireServer("List")
+			end
+		end)
+	end
+	focusDefault()
+end
+
+-- Détection manette / souris
+UserInputService.LastInputTypeChanged:Connect(function(t)
+	local name = t.Name
+	local pad = usingPad
+	if string.find(name, "Gamepad") then
+		pad = true
+	elseif name == "Keyboard" or name == "Touch" or string.find(name, "Mouse") then
+		pad = tenFoot
+	end
+	if pad ~= usingPad then
+		usingPad = pad
+		updateHints()
+		if usingPad then
+			focusDefault()
+		else
+			GuiService.SelectedObject = nil
+		end
+	end
 end)
 
-local details = taskBox("Détails", 146, 110)
-text(details, { Text = "Joueur :", Font = FONT_B, TextSize = 14, Size = UDim2.new(1, 0, 0, 18), TextColor3 = rgb(33, 69, 190), ZIndex = 9 })
-text(details, { Text = player.DisplayName, TextSize = 16, Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 18), ZIndex = 9 })
-text(details, { Text = Config.GameName .. "\nVersion 1.987 — " .. Config.MaxGroup .. " joueurs max", TextSize = 14, TextColor3 = rgb(60, 60, 60), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, 0, 0, 44), Position = UDim2.fromOffset(0, 42), ZIndex = 9 })
+-- Retour (○ / B) et clavier
+local function onBack()
+	if messageClose then
+		messageClose()
+	elseif view == "join" then
+		showView("home")
+	end
+end
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	local kc = input.KeyCode
+	if kc == Enum.KeyCode.ButtonB then
+		onBack()
+		return
+	end
+	if messageClose then
+		return
+	end
+	if kc == Enum.KeyCode.ButtonY and view == "home" then
+		Remote:FireServer("List")
+		return
+	end
+	if view ~= "join" then
+		return
+	end
+	if kc == Enum.KeyCode.ButtonX or kc == Enum.KeyCode.Backspace then
+		backspace()
+		return
+	end
+	if processed then
+		return
+	end
+	if kc == Enum.KeyCode.Return then
+		submitCode()
+		return
+	end
+	if input.UserInputType == Enum.UserInputType.Keyboard then
+		local n = kc.Name
+		if #n == 1 and string.find(LETTERS, n, 1, true) then
+			addLetter(n)
+		end
+	end
+end)
+
+-- actualisation automatique de la liste
+task.spawn(function()
+	while gui.Parent do
+		if view == "home" and not launching then
+			Remote:FireServer("List")
+		end
+		task.wait(4)
+	end
+end)
 
 ---------------------------------------------------------------------------
--- Barre des tâches + Démarrer
+-- Bureau : icônes, barre des tâches, menu Démarrer (décor, souris seulement)
 ---------------------------------------------------------------------------
-local taskbar = new("Frame", { Size = UDim2.new(1, 0, 0, 40), Position = UDim2.new(0, 0, 1, -40), BackgroundColor3 = rgb(36, 94, 220), BorderSizePixel = 0, ZIndex = 20 }, gui)
+local icons = new("Frame", { Size = UDim2.fromOffset(110, 320), BackgroundTransparency = 1, ZIndex = 3 }, gui)
+scaled(icons)
+local function desktopIcon(emoji, label, row, onOpen)
+	local holder = new("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.fromOffset(92, 88), Position = UDim2.fromOffset(12, 12 + (row - 1) * 96), AutoButtonColor = false, Selectable = false }, icons)
+	text(holder, { Text = emoji, TextSize = 42, Size = UDim2.new(1, 0, 0, 50), TextXAlignment = Enum.TextXAlignment.Center })
+	text(holder, { Text = label, TextColor3 = rgb(255, 255, 255), TextStrokeTransparency = 0.4, TextStrokeColor3 = rgb(0, 20, 80), TextSize = 16, Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, 52), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = true })
+	local last = 0
+	holder.Activated:Connect(function()
+		holder.BackgroundTransparency = 0.7
+		holder.BackgroundColor3 = rgb(40, 90, 210)
+		if os.clock() - last &lt; 0.5 and onOpen then
+			onOpen()
+		end
+		last = os.clock()
+		task.delay(0.6, function()
+			holder.BackgroundTransparency = 1
+		end)
+	end)
+end
+desktopIcon("🖥️", "Poste de travail", 1, function()
+	messageBox("Poste de travail", "Accès refusé. Il fait trop sombre dans l'hôtel…")
+end)
+desktopIcon("🏨", "Terminus 1987", 2, function()
+	showView("home")
+end)
+desktopIcon("🗑️", "Corbeille", 3, function()
+	messageBox("Corbeille", "La corbeille contient 1 cassette VHS. Ne la regarde pas.")
+end)
+
+local taskbar = new("Frame", { Size = UDim2.new(1, 0, 0, 40), AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), BackgroundColor3 = rgb(36, 94, 220), BorderSizePixel = 0, ZIndex = 20 }, gui)
 gradient(taskbar, rgb(60, 130, 245), rgb(36, 94, 220), rgb(30, 80, 200), 90)
+local tbLeft = new("Frame", { Size = UDim2.fromOffset(520, 40), BackgroundTransparency = 1 }, taskbar)
+scaled(tbLeft)
+local tray = new("Frame", { Size = UDim2.fromOffset(120, 40), AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), BackgroundColor3 = rgb(15, 140, 235), BorderSizePixel = 0 }, taskbar)
+scaled(tray)
+gradient(tray, rgb(24, 160, 245), rgb(12, 120, 215), nil, 90)
+local clock = text(tray, { Text = "22:00", TextColor3 = rgb(255, 255, 255), TextSize = 19, Size = UDim2.new(1, -12, 1, 0), TextXAlignment = Enum.TextXAlignment.Right })
+text(tray, { Text = "🔊", TextSize = 19, Size = UDim2.fromOffset(30, 40), Position = UDim2.fromOffset(8, 0), TextXAlignment = Enum.TextXAlignment.Center })
+task.spawn(function()
+	while gui.Parent do
+		clock.Text = os.date("%H:%M")
+		task.wait(1)
+	end
+end)
 
-local startMenu = new("Frame", { Size = UDim2.fromOffset(300, 320), Position = UDim2.new(0, 0, 1, -360), BackgroundColor3 = rgb(255, 255, 255), BorderSizePixel = 0, Visible = false, ZIndex = 30 }, gui)
+local startMenu = new("Frame", { Size = UDim2.fromOffset(300, 270), AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -40), BackgroundColor3 = rgb(255, 255, 255), BorderSizePixel = 0, Visible = false, ZIndex = 30 }, gui)
+scaled(startMenu)
 corner(startMenu, 8)
 stroke(startMenu, rgb(0, 60, 200), 2)
-local smHead = new("Frame", { Size = UDim2.new(1, 0, 0, 56), BackgroundColor3 = rgb(0, 84, 227), BorderSizePixel = 0, ZIndex = 31 }, startMenu)
+local smHead = new("Frame", { Size = UDim2.new(1, 0, 0, 56), BackgroundColor3 = rgb(0, 84, 227), BorderSizePixel = 0 }, startMenu)
 corner(smHead, 8)
 gradient(smHead, rgb(30, 110, 245), rgb(0, 70, 200), nil, 90)
-text(smHead, { Text = "👤", TextSize = 32, Size = UDim2.fromOffset(50, 56), Position = UDim2.fromOffset(8, 0), ZIndex = 32 })
-text(smHead, { Text = player.DisplayName, Font = FONT_B, TextSize = 20, TextColor3 = rgb(255, 255, 255), Size = UDim2.new(1, -70, 1, 0), Position = UDim2.fromOffset(60, 0), ZIndex = 32 })
-
+text(smHead, { Text = "👤", TextSize = 32, Size = UDim2.fromOffset(50, 56), Position = UDim2.fromOffset(8, 0) })
+text(smHead, { Text = player.DisplayName, Font = FONT_B, TextSize = 21, TextColor3 = rgb(255, 255, 255), Size = UDim2.new(1, -70, 1, 0), Position = UDim2.fromOffset(60, 0) })
 local function menuItem(label, y, onClick)
-	local b = new("TextButton", {
-		Text = "   " .. label,
-		Font = FONT,
-		TextSize = 19,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Size = UDim2.new(1, -16, 0, 40),
-		Position = UDim2.fromOffset(8, y),
-		BackgroundTransparency = 1,
-		TextColor3 = rgb(0, 0, 0),
-		AutoButtonColor = false,
-		ZIndex = 32,
-	}, startMenu)
+	local b = new("TextButton", { Text = "   " .. label, Font = FONT, TextSize = 20, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, -16, 0, 44), Position = UDim2.fromOffset(8, y), BackgroundTransparency = 1, TextColor3 = rgb(0, 0, 0), AutoButtonColor = false, Selectable = false }, startMenu)
 	b.MouseEnter:Connect(function()
 		b.BackgroundTransparency = 0
 		b.BackgroundColor3 = rgb(49, 106, 197)
@@ -11453,98 +11660,82 @@ local function menuItem(label, y, onClick)
 		b.BackgroundTransparency = 1
 		b.TextColor3 = rgb(0, 0, 0)
 	end)
-	b.MouseButton1Click:Connect(function()
+	b.Activated:Connect(function()
 		startMenu.Visible = false
 		onClick()
 	end)
 end
-openWindow = function()
-	win.Visible = true
-end
-menuItem("🏨  Ouvrir le lobby", 66, openWindow)
-menuItem("➕  Créer un groupe", 108, function()
-	openWindow()
-	Remote:FireServer("Create")
+menuItem("🏨  Ouvrir le lobby", 64, function()
+	if not currentGroup then
+		showView("home")
+	end
 end)
-menuItem("🕹  Jouer en solo", 150, function()
+menuItem("🕹  Jouer en solo", 110, function()
 	Remote:FireServer("Solo")
 end)
-menuItem("❓  À propos", 192, function()
-	messageBox("À propos", Config.GameName .. " — lobby.\nCrée un groupe, partage le code, puis lance la partie.")
+menuItem("➕  Créer un groupe", 156, function()
+	Remote:FireServer("Create")
+end)
+menuItem("❓  À propos", 202, function()
+	messageBox("À propos", Config.GameName .. " — crée un groupe, partage le code, puis lance la partie.")
 end)
 
 local startBtnTb = new("TextButton", {
-	Text = "  démarrer",
-	Font = Enum.Font.SourceSansBold,
-	TextSize = 24,
-	TextColor3 = rgb(255, 255, 255),
-	TextXAlignment = Enum.TextXAlignment.Left,
-	Size = UDim2.fromOffset(130, 40),
-	BackgroundColor3 = rgb(56, 160, 56),
-	AutoButtonColor = true,
-	ZIndex = 21,
-}, taskbar)
+	Text = "         démarrer", Font = FONT_B, TextSize = 25, TextColor3 = rgb(255, 255, 255), TextXAlignment = Enum.TextXAlignment.Left,
+	Size = UDim2.fromOffset(140, 40), BackgroundColor3 = rgb(56, 160, 56), AutoButtonColor = true, Selectable = false,
+}, tbLeft)
 corner(startBtnTb, 14)
 gradient(startBtnTb, rgb(96, 200, 90), rgb(48, 150, 48), rgb(36, 120, 36), 90)
-text(startBtnTb, { Text = "⊞", TextSize = 24, TextColor3 = rgb(255, 255, 255), Size = UDim2.fromOffset(34, 40), Position = UDim2.fromOffset(8, 0), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 22 })
-startBtnTb.Text = "          démarrer"
-startBtnTb.MouseButton1Click:Connect(function()
+text(startBtnTb, { Text = "⊞", TextSize = 25, TextColor3 = rgb(255, 255, 255), Size = UDim2.fromOffset(34, 40), Position = UDim2.fromOffset(8, 0), TextXAlignment = Enum.TextXAlignment.Center })
+startBtnTb.Activated:Connect(function()
 	startMenu.Visible = not startMenu.Visible
 end)
-
-local winTab = new("TextButton", {
-	Text = "  🏨  " .. Config.GameName,
-	Font = FONT,
-	TextSize = 17,
-	TextColor3 = rgb(255, 255, 255),
-	TextXAlignment = Enum.TextXAlignment.Left,
-	Size = UDim2.fromOffset(230, 30),
-	Position = UDim2.fromOffset(146, 5),
-	BackgroundColor3 = rgb(60, 120, 230),
-	AutoButtonColor = true,
-	ZIndex = 21,
-}, taskbar)
+local winTab = new("TextButton", { Text = "  🏨  " .. Config.GameName, Font = FONT, TextSize = 18, TextColor3 = rgb(255, 255, 255), TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(240, 30), Position = UDim2.fromOffset(156, 5), BackgroundColor3 = rgb(60, 120, 230), AutoButtonColor = true, Selectable = false }, tbLeft)
 corner(winTab, 5)
 stroke(winTab, rgb(20, 60, 160), 1)
-winTab.MouseButton1Click:Connect(function()
-	win.Visible = not win.Visible
-end)
 
-local tray = new("Frame", { Size = UDim2.fromOffset(110, 40), Position = UDim2.new(1, -110, 0, 0), BackgroundColor3 = rgb(15, 140, 235), BorderSizePixel = 0, ZIndex = 21 }, taskbar)
-gradient(tray, rgb(24, 160, 245), rgb(12, 120, 215), nil, 90)
-local clock = text(tray, { Text = "22:00", TextColor3 = rgb(255, 255, 255), TextSize = 18, Size = UDim2.new(1, -10, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 22 })
-text(tray, { Text = "🔊", TextSize = 18, Size = UDim2.fromOffset(30, 40), Position = UDim2.fromOffset(8, 0), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 22 })
-task.spawn(function()
-	while gui.Parent do
-		clock.Text = os.date("%H:%M")
-		task.wait(1)
+-- mise à l'échelle
+local function rescale()
+	local s = currentScale()
+	for _, u in ipairs(scalers) do
+		if u.Parent then
+			u.Scale = s
+		end
 	end
-end)
-
-desktopIcon("🖥️", "Poste de travail", 1, function()
-	messageBox("Poste de travail", "Accès refusé. Il fait trop sombre dans l'hôtel…")
-end)
-desktopIcon("🏨", "Terminus 1987", 2, openWindow)
-desktopIcon("🗑️", "Corbeille", 3, function()
-	messageBox("Corbeille", "La corbeille contient 1 cassette VHS. Ne la regarde pas.")
+	taskbar.Size = UDim2.new(1, 0, 0, math.floor(40 * s))
+	stage.Position = UDim2.new(0.5, 0, 0.5, -math.floor(20 * s))
+	startMenu.Position = UDim2.new(0, 0, 1, -math.floor(40 * s))
+end
+rescale()
+local function watchCamera()
+	local cam = workspace.CurrentCamera
+	if cam then
+		cam:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+	end
+end
+watchCamera()
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+	watchCamera()
+	rescale()
 end)
 
 ---------------------------------------------------------------------------
 -- Lancement : barre de chargement XP
 ---------------------------------------------------------------------------
 local loader = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(0, 0, 0), BorderSizePixel = 0, Visible = false, ZIndex = 100, Active = true }, gui)
-text(loader, { Text = Config.GameName, Font = FONT_B, TextSize = 56, TextColor3 = rgb(255, 255, 255), Size = UDim2.new(1, 0, 0, 70), Position = UDim2.fromScale(0, 0.3), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 101 })
-text(loader, { Text = "Lancement de la partie…", TextSize = 22, TextColor3 = rgb(180, 200, 255), Size = UDim2.new(1, 0, 0, 30), Position = UDim2.new(0, 0, 0.3, 74), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 101 })
-local barBack = new("Frame", { Size = UDim2.fromOffset(260, 20), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.62), BackgroundColor3 = rgb(0, 0, 0), BorderSizePixel = 0, ZIndex = 101, ClipsDescendants = true }, loader)
+local lc = new("Frame", { Size = UDim2.fromOffset(700, 260), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1 }, loader)
+scaled(lc)
+text(lc, { Text = Config.GameName, Font = FONT_B, TextSize = 60, TextColor3 = rgb(255, 255, 255), Size = UDim2.new(1, 0, 0, 72), Position = UDim2.fromOffset(0, 20), TextXAlignment = Enum.TextXAlignment.Center })
+text(lc, { Text = "Lancement de la partie…", TextSize = 24, TextColor3 = rgb(180, 200, 255), Size = UDim2.new(1, 0, 0, 32), Position = UDim2.fromOffset(0, 96), TextXAlignment = Enum.TextXAlignment.Center })
+local barBack = new("Frame", { Size = UDim2.fromOffset(300, 22), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 160), BackgroundColor3 = rgb(0, 0, 0), BorderSizePixel = 0, ClipsDescendants = true }, lc)
 corner(barBack, 5)
 stroke(barBack, rgb(180, 180, 190), 2)
 local blocks = {}
 for i = 1, 3 do
-	local b = new("Frame", { Size = UDim2.fromOffset(18, 14), Position = UDim2.fromOffset(-60 + (i - 1) * 22, 3), BackgroundColor3 = rgb(40, 140, 255), BorderSizePixel = 0, ZIndex = 102 }, barBack)
+	local b = new("Frame", { Size = UDim2.fromOffset(20, 16), Position = UDim2.fromOffset(-60 + (i - 1) * 24, 3), BackgroundColor3 = rgb(40, 140, 255), BorderSizePixel = 0 }, barBack)
 	gradient(b, rgb(150, 200, 255), rgb(30, 100, 230), nil, 90)
 	table.insert(blocks, b)
 end
-local launching = false
 local function setLaunching(on)
 	launching = on
 	loader.Visible = on
@@ -11554,7 +11745,7 @@ local function setLaunching(on)
 			while launching do
 				t += 1
 				for i, b in ipairs(blocks) do
-					b.Position = UDim2.fromOffset(((t * 8 + (i - 1) * 22) % 320) - 60, 3)
+					b.Position = UDim2.fromOffset(((t * 8 + (i - 1) * 24) % 360) - 60, 3)
 				end
 				task.wait(0.03)
 			end
@@ -11572,6 +11763,8 @@ Remote.OnClientEvent:Connect(function(action, a, b)
 		refreshList(a)
 	elseif action == "Error" then
 		setLaunching(false)
+		code = ""
+		renderCode()
 		messageBox(a, b)
 	elseif action == "Launching" then
 		setLaunching(true)
@@ -11580,8 +11773,8 @@ Remote.OnClientEvent:Connect(function(action, a, b)
 	end
 end)
 
-showGroup(nil)
-
+showView("home")
+updateHints()
 
 ---------------------------------------------------------------------------
 -- Musique du lobby (LobbyConfig.Music vide = silence)
@@ -11593,7 +11786,7 @@ if Config.Music and Config.Music ~= "" then
 	lobbyMusic.SoundId = Config.Music
 	lobbyMusic.Volume = 0.4
 	lobbyMusic.Looped = true
-	lobbyMusic.Parent = game:GetService("SoundService")
+	lobbyMusic.Parent = SoundService
 	lobbyMusic:Play()
 end
 
@@ -11606,7 +11799,7 @@ GameMode.OnChanged(function(mode)
 	end
 	setLaunching(true)
 	if lobbyMusic then
-		local tw = game:GetService("TweenService"):Create(lobbyMusic, TweenInfo.new(1.5), { Volume = 0 })
+		local tw = TweenService:Create(lobbyMusic, TweenInfo.new(1.5), { Volume = 0 })
 		tw:Play()
 		tw.Completed:Connect(function()
 			lobbyMusic:Destroy()
@@ -11618,6 +11811,11 @@ GameMode.OnChanged(function(mode)
 			task.wait(0.2)
 		end
 		task.wait(1.5)
+		pcall(function()
+			RunService:UnbindFromRenderStep("TerminusLobbyMouse")
+		end)
+		player.CameraMode = originalCameraMode
+		GuiService.SelectedObject = nil
 		pcall(function()
 			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, true)
 		end)
