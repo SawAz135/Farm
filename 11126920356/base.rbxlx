@@ -698,6 +698,15 @@ function UIKit.gui(name, order)
 	return UIKit.new("ScreenGui", { Name = name, ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = order or 10, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, pg)
 end
 
+-- Débloque la souris en vue 1ère personne (CameraMode = LockFirstPerson) :
+-- un bouton invisible "Modal" libère le curseur tant que le ScreenGui est affiché.
+function UIKit.freeMouse(gui)
+	if gui:FindFirstChild("FreeMouse") then
+		return
+	end
+	UIKit.new("TextButton", { Name = "FreeMouse", Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1, Text = "", Modal = true, Active = false, Selectable = false }, gui)
+end
+
 function UIKit.label(parent, text, size, pos, props)
 	local p = { BackgroundTransparency = 1, Font = UIKit.Font, TextColor3 = UIKit.Text, TextSize = 18, Text = text, Size = size, Position = pos or UDim2.new(), TextWrapped = true }
 	for k, v in pairs(props or {}) do
@@ -734,6 +743,7 @@ function UIKit.modal(name, w, h, title)
 		return UIKit.PCHost.window(name, w, h, title)
 	end
 	local g = UIKit.gui("Modal_" .. name, 30)
+	UIKit.freeMouse(g)
 	local f = UIKit.frame(g, UDim2.fromOffset(w, h), UDim2.fromScale(0.5, 0.5), UIKit.Panel, 0.05, { AnchorPoint = Vector2.new(0.5, 0.5) })
 	UIKit.new("UIStroke", { Color = UIKit.Gold, Thickness = 2 }, f)
 	UIKit.new("UISizeConstraint", { MaxSize = Vector2.new(w, h) }, f)
@@ -7048,6 +7058,7 @@ return Guest
 
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local Net = require(ReplicatedStorage:WaitForChild("Net"))
@@ -7056,6 +7067,7 @@ local G = require(script.Parent:WaitForChild("GameState"))
 local Kitchen = {}
 local sessions = {} -- [player] = { OrderId, Stage, ToppingsOk, OvenStart, Speed }
 local passSlots = {}  -- { Part, Order }
+local overflow = {}  -- commandes prêtes quand le passe-plat est plein (posées dès qu'une place se libère)
 
 local beginFn = Net.Function("KitchenBegin")
 local ovenFn = Net.Function("KitchenOven")
@@ -7098,6 +7110,16 @@ local function refund(player)
 	if s then
 		local o = G.Svc.Order.Get(s.OrderId)
 		if o and o.State == "Cooking" then
+			-- on rend les ingrédients déjà consommés
+			local recipe = Config.Menu[o.Pizza]
+			if recipe then
+				for _, id in ipairs(Config.IngredientOrder) do
+					local n = recipe[id] or 0
+					if n &gt; 0 then
+						G.AddStock(id, n)
+					end
+				end
+			end
 			G.Svc.Order.SetState(o.Id, "Pending")
 		end
 	end
@@ -7188,26 +7210,43 @@ function Kitchen.PlacePizza(order)
 			slot.Order = order.Id
 			local box = slot.Box
 			box.Transparency = 0
-			slot.Gui.Enabled = true
-			slot.Label.Text = "CH. " .. order.Number
+			if slot.Gui then
+				slot.Gui.Enabled = true
+			end
+			if slot.Label then
+				slot.Label.Text = "CH. " .. order.Number
+			end
 			slot.Prompt.Enabled = true
 			slot.Prompt.ObjectText = "Pizza chambre " .. order.Number
 			return
 		end
 	end
-	-- passe-plat plein : on remplace la plus ancienne (rare)
+	-- passe-plat plein : la pizza attend dans une file et sera posée dès qu'une place se libère
+	table.insert(overflow, order.Id)
 	notice:FireAllClients("Passe-plat plein ! Livrez les pizzas.")
 end
 
 local function clearSlot(slot)
 	slot.Order = nil
 	slot.Box.Transparency = 1
-	slot.Gui.Enabled = false
+	if slot.Gui then
+		slot.Gui.Enabled = false
+	end
 	slot.Prompt.Enabled = false
+	-- une place est libre : on pose la prochaine pizza en attente (si sa commande existe encore)
+	while #overflow &gt; 0 do
+		local id = table.remove(overflow, 1)
+		local o = G.Svc.Order.Get(id)
+		if o and o.State == "Ready" then
+			Kitchen.PlacePizza(o)
+			break
+		end
+	end
 end
 
 function Kitchen.Reset()
 	sessions = {}
+	overflow = {}
 	for _, slot in ipairs(passSlots) do
 		clearSlot(slot)
 	end
@@ -7221,6 +7260,10 @@ function Kitchen.Bind(hotel)
 			local box = part
 			local gui = box:FindFirstChildOfClass("BillboardGui")
 			local prompt = box:FindFirstChildOfClass("ProximityPrompt")
+			if not prompt then
+				warn("[Terminus] " .. box.Name .. " : pas de ProximityPrompt, emplacement ignoré.")
+				continue
+			end
 			local slot = { Box = box, Gui = gui, Label = gui:FindFirstChild("Text"), Prompt = prompt, Order = nil }
 			table.insert(passSlots, slot)
 			clearSlot(slot)
@@ -7250,6 +7293,11 @@ function Kitchen.Bind(hotel)
 		end
 	end
 end
+
+-- un joueur qui part (ou tombe) en pleine cuisson ne bloque plus la commande
+Players.PlayerRemoving:Connect(function(player)
+	refund(player)
+end)
 
 function Kitchen.Init()
 	-- rien à faire : tout passe par les remotes ci-dessus
@@ -10619,6 +10667,8 @@ local player = Players.LocalPlayer
 local W = workspace
 local gui = UIKit.gui("Cameras", 25)
 gui.Enabled = false
+UIKit.freeMouse(gui)
+local close -- défini plus bas (évite l'erreur "close = nil" sur le bouton Fermer)
 
 local viewing = false
 local current = 1
@@ -10799,7 +10849,7 @@ local function open(onClose)
 	UIKit.Viewing = true
 end
 
-local function close()
+close = function()
 	if not viewing then
 		return
 	end
@@ -11211,6 +11261,7 @@ end)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local ContextActionService = game:GetService("ContextActionService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local ToolData = require(ReplicatedStorage:WaitForChild("ToolData"))
@@ -11564,13 +11615,24 @@ local function open(startApp)
 	local m = UIKit.modal("PC", 1, 1, "")
 	m.Frame.Visible = false
 	local gui = UIKit.gui("PCDesktop", 31)
+	UIKit.freeMouse(gui)
 	pcOpen = true
+	-- le perso ne bouge plus pendant qu'on utilise l'ordinateur (W A S D, flèches, espace)
+	ContextActionService:BindActionAtPriority("PCFreeze", function()
+		return Enum.ContextActionResult.Sink
+	end, false, Enum.ContextActionPriority.High.Value, Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D, Enum.KeyCode.Up, Enum.KeyCode.Down, Enum.KeyCode.Left, Enum.KeyCode.Right, Enum.KeyCode.Space)
 	local alive = true
 	local windows, refreshers = {}, {}
 	local conns = {}
 	m.OnClose = function()
 		alive = false
 		pcOpen = false
+		ContextActionService:UnbindAction("PCFreeze")
+		for _, w in pairs(windows) do
+			for _, c in ipairs(w.Conns or {}) do
+				c:Disconnect()
+			end
+		end
 		notifyHook = nil
 		UIKit.PCHost = nil
 		UIKit.PCLaunch = nil
@@ -12062,8 +12124,10 @@ local function open(startApp)
 				end
 				if dragging then
 					local d = i.Position - startMouse
-					local ny = math.max(-4, startPos2.Y.Offset + d.Y)
-					f.Position = UDim2.new(startPos2.X.Scale, startPos2.X.Offset + d.X, startPos2.Y.Scale, ny)
+					local lay = winLayer.AbsoluteSize
+					local nx = math.clamp(startPos2.X.Offset + d.X, 80 - f.AbsoluteSize.X, math.max(80 - f.AbsoluteSize.X, lay.X - 80))
+					local ny = math.clamp(startPos2.Y.Offset + d.Y, -4, math.max(-4, lay.Y - 30))
+					f.Position = UDim2.new(startPos2.X.Scale, nx, startPos2.Y.Scale, ny)
 				elseif resizing then
 					local d = i.Position - startMouse
 					f.Size = UDim2.new(0, math.max(260, startSize.X + d.X), 0, math.max(160, startSize.Y + d.Y))
