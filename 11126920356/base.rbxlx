@@ -5680,13 +5680,14 @@ hotel.Name = "Hotel"
 
 -- Ambiance sombre et vieillie (années 80, image de vieille cassette)
 Lighting.ClockTime = 0
-Lighting.Brightness = 0.12
-Lighting.ExposureCompensation = -0.55
-Lighting.Ambient = Color3.fromRGB(20, 17, 18)
-Lighting.OutdoorAmbient = Color3.fromRGB(14, 14, 24)
-Lighting.FogColor = Color3.fromRGB(8, 7, 10)
-Lighting.FogStart = 50
-Lighting.FogEnd = 190
+-- Plus clair et plus lisible (jouable) : ambiance sombre mais on voit bien
+Lighting.Brightness = 0.6
+Lighting.ExposureCompensation = 0
+Lighting.Ambient = Color3.fromRGB(95, 90, 86)
+Lighting.OutdoorAmbient = Color3.fromRGB(70, 70, 90)
+Lighting.FogColor = Color3.fromRGB(14, 13, 18)
+Lighting.FogStart = 120
+Lighting.FogEnd = 420
 
 for _, child in ipairs(Lighting:GetChildren()) do
 	if child:IsA("PostEffect") then
@@ -5696,15 +5697,15 @@ end
 
 local grade = Instance.new("ColorCorrectionEffect")
 grade.Name = "OldFilm"
-grade.Saturation = -0.42
-grade.Contrast = 0.2
-grade.Brightness = -0.07
-grade.TintColor = Color3.fromRGB(238, 214, 172)
+grade.Saturation = -0.1
+grade.Contrast = 0.05
+grade.Brightness = 0
+grade.TintColor = Color3.fromRGB(250, 240, 225)
 grade.Parent = Lighting
 
 local bloom = Instance.new("BloomEffect")
 bloom.Name = "Glow"
-bloom.Intensity = 0.16
+bloom.Intensity = 0.04
 bloom.Size = 18
 bloom.Threshold = 1.4
 bloom.Parent = Lighting
@@ -5748,25 +5749,50 @@ do
 	end
 end
 
+-- VERSION SIMPLE : on retire les décors inutiles (tapis, tableaux, plantes, colonnes, lustres, moulures,
+-- cheminée, saleté...). Le gameplay n'utilise aucune de ces pièces. Pour en remettre, vide la liste DECOR.
+-- La couche "Polish" (lustres, tapis de couloir, tableaux, plantes, meubles en plus) n'est plus lancée.
 do
-	local ok, err = pcall(function()
-		require(Build:WaitForChild("BuildPolish")).run(hotel)
-	end)
-	if not ok then
-		warn("[Terminus] Polish : " .. tostring(err))
+	local DECOR = {
+		"Rug", "Runner", "DoorMat", "Carpet", "Painting", "Picture", "Vase", "Plant", "Palm", "^Bush",
+		"Chand", "Sconce", "^Column", "Dentil", "^Crown", "Cornice", "Coffer", "Mould", "Plaque", "^Clock",
+		"Mantel", "Calendar", "Teddy", "FishBowl", "Crumpled", "Stain", "Scuff", "Grime", "Dust", "Trim",
+		"Skirting", "Baseboard", "^Cheek", "Ornament", "Crest", "Pediment", "Finial", "Fringe", "TileLine",
+		"^FloorInlay", "^FloorBorder", "^FloorRing", "^FloorJoint", "Gold", "^Ext[A-Z]", "Trash", "^Mop",
+		"Bucket", "^Pipe", "^Vent", "^FluoScrew", "^FluoCap", "^FluoSocket", "^FluoRod", "^FluoBallast",
+		"^FluoLip", "Bookcase", "BookSpine", "^Fire", "Seam", "Blotter", "PictureLight", "MissingTile",
+	}
+	-- pièces utilisées par le jeu : jamais supprimées
+	local KEEP = {
+		Counter = true, CounterTop = true, RegistryScreen = true, StockBoard = true, Sign = true,
+		CRTScreen = true, DoorPrompts = true, TubWater = true, FluoHousing = true, FluoTube = true,
+		FanHub = true, FanBlade = true, LampHead = true, Book = true, Mirror = true, HallMirror = true,
+		NoticePaper = true, Floor = true, Wall = true, Ceiling = true,
+	}
+	local removed = 0
+	for _, d in ipairs(hotel:GetDescendants()) do
+		if d:IsA("BasePart") and not KEEP[d.Name] then
+			for _, pat in ipairs(DECOR) do
+				if string.find(d.Name, pat) then
+					d:Destroy()
+					removed += 1
+					break
+				end
+			end
+		end
 	end
+	print("[Terminus] Version simple : " .. removed .. " pièces décoratives retirées.")
 end
 
 -- Lumières plus vieilles et moins claires : plus faibles, plus chaudes et jaunies (le néon n'aveugle plus)
 local OLD = Color3.fromRGB(255, 205, 140)
 for _, d in ipairs(hotel:GetDescendants()) do
 	if d:IsA("PointLight") or d:IsA("SpotLight") or d:IsA("SurfaceLight") then
-		d.Brightness = d.Brightness * 0.5
-		d.Range = d.Range * 0.85
-		d.Color = d.Color:Lerp(OLD, 0.55)
+		d.Brightness = d.Brightness * 0.9
+		d.Color = d.Color:Lerp(OLD, 0.2)
 	elseif d:IsA("BasePart") and d.Material == Enum.Material.Neon then
 		-- tubes et ampoules : couleur ternie (le Néon brille moins quand sa couleur est sombre)
-		d.Color = d.Color:Lerp(Color3.fromRGB(150, 128, 92), 0.55)
+		d.Color = d.Color:Lerp(Color3.fromRGB(150, 128, 92), 0.2)
 	end
 end
 
