@@ -3590,9 +3590,9 @@ local function grade()
 	end
 	local bloom = Lighting:FindFirstChild("Glow")
 	if bloom and bloom:IsA("BloomEffect") then
-		bloom.Intensity = 0.32
-		bloom.Size = 22
-		bloom.Threshold = 1.15
+		bloom.Intensity = 0.1
+		bloom.Size = 14
+		bloom.Threshold = 1.6
 	end
 end
 
@@ -5589,9 +5589,9 @@ local function atmosphere()
 	end
 	local bloom = Lighting:FindFirstChild("Glow")
 	if bloom then
-		bloom.Intensity = 0.34
-		bloom.Size = 24
-		bloom.Threshold = 1.1
+		bloom.Intensity = 0.1
+		bloom.Size = 14
+		bloom.Threshold = 1.6
 	end
 	pcall(function()
 		Lighting.EnvironmentSpecularScale = 0.6
@@ -7422,6 +7422,44 @@ do
 	if not ok then
 		warn("[Terminus] Ambiance : " .. tostring(err))
 	end
+end
+-- NÉONS ATTÉNUÉS (passe finale, après tous les modules) : moins éblouissant, plus sombre et usé
+do
+	local DIM = Color3.fromRGB(70, 56, 40)
+	for _, d in ipairs(hotel:GetDescendants()) do
+		if d:IsA("BasePart") and d.Material == Enum.Material.Neon then
+			local big = math.max(d.Size.X, d.Size.Y, d.Size.Z) >= 2.5
+			if big then
+				-- grandes surfaces (fenêtres, ciel, vitres) : plus de lueur du tout
+				d.Material = Enum.Material.SmoothPlastic
+				d.Color = d.Color:Lerp(DIM, 0.55)
+			else
+				-- ampoules, flammes, tubes : très ternis, la lueur reste légère
+				d.Color = d.Color:Lerp(DIM, 0.6)
+			end
+		elseif d:IsA("PointLight") or d:IsA("SpotLight") or d:IsA("SurfaceLight") then
+			d.Brightness = d.Brightness * 0.55
+			d.Range = d.Range * 0.85
+		end
+	end
+	local glow = game:GetService("Lighting"):FindFirstChild("Glow")
+	if glow and glow:IsA("BloomEffect") then
+		glow.Intensity = 0.08
+		glow.Threshold = 1.7
+	end
+end
+-- MUSIQUE DE FOND (asset 1837070127), en boucle
+do
+	local SoundService = game:GetService("SoundService")
+	local old = SoundService:FindFirstChild("HotelMusic")
+	if old then old:Destroy() end
+	local music = Instance.new("Sound")
+	music.Name = "HotelMusic"
+	music.SoundId = "rbxassetid://1837070127"
+	music.Volume = 0.5
+	music.Looped = true
+	music.Parent = SoundService
+	music:Play()
 end
 Workspace:SetAttribute("HotelReady", true)
 print("[Terminus] Hôtel construit : extérieur, hall, réception, couloir, ambiance.")
