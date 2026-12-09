@@ -310,7 +310,7 @@ Config.Guests = {
 	WalkSpeed = 9,
 	StayTime = { 60, 100 },    -- durée du séjour dans la chambre (min, max)
 	FullStayFactor = 0.55,     -- séjour raccourci quand l'hôtel est plein
-	MaxQueue = 3,              -- clients max dans la file d'attente du hall
+	MaxQueue = 1,              -- UN SEUL client à la fois dans le hall ; les autres attendent dehors, invisibles (ils n'existent pas encore)
 	QueueSpacing = 3.2,
 }
 
@@ -9714,6 +9714,7 @@ local rng = Random.new()
 local queue = {}       -- clients dans la file (queue[1] = au comptoir)
 local all = {}         -- tous les clients vivants (enregistrements)
 local arrivalsOn = false
+local waiting = {}    -- clients présents dehors mais invisibles : chacun apparaît quand le précédent est passé
 local nightToken = 0
 local spawnedCount = 0
 local screenLabel, prompts
@@ -10635,9 +10636,11 @@ end
 -- Les premiers clients descendent du bus (scène d'intro)
 function Guest.BusArrivals(count)
 	local token = nightToken
-	for _ = 1, count do
-		if #queue &lt; Q.MaxQueue then
-			spawnOne(token, true)
+	for k = 1, count do
+		if k == 1 and #queue == 0 then
+			spawnOne(token, true) -- le premier descend et va au comptoir
+		else
+			table.insert(waiting, true) -- les autres sont là mais invisibles, dehors
 		end
 		task.wait(1.6)
 	end
@@ -10646,14 +10649,29 @@ end
 function Guest.StartNight()
 	arrivalsOn = true
 	local token = nightToken
+	-- arrivées normales : le client attend dehors, invisible
 	task.spawn(function()
 		task.wait(Q.FirstDelay)
 		while arrivalsOn and token == nightToken do
-			if #queue &lt; Q.MaxQueue and G.Phase == "Night" then
-				spawnOne(token, false)
+			if G.Phase == "Night" and #waiting &lt; 6 then
+				table.insert(waiting, false)
 			end
 			local f = G.Factor(Q.IntervalPerNight, 0.5)
 			task.wait(rng:NextNumber(Q.Interval[1] * f, Q.Interval[2] * f))
+		end
+	end)
+	-- un seul client visible à la fois : quand il est passé, le suivant apparaît 10 à 40 s plus tard (aléatoire)
+	task.spawn(function()
+		while arrivalsOn and token == nightToken do
+			if G.Phase == "Night" and #queue == 0 and #waiting &gt; 0 then
+				task.wait(rng:NextNumber(10, 40))
+				if arrivalsOn and token == nightToken and G.Phase == "Night" and #queue == 0 and #waiting &gt; 0 then
+					local fromBus = table.remove(waiting, 1)
+					spawnOne(token, fromBus)
+				end
+			else
+				task.wait(1)
+			end
 		end
 	end)
 end
@@ -10667,11 +10685,13 @@ function Guest.NewNight()
 	nightToken += 1
 	spawnedCount = 0
 	arrivalsOn = false
+	waiting = {}
 end
 
 function Guest.Cleanup()
 	nightToken += 1
 	arrivalsOn = false
+	waiting = {}
 	for rec in pairs(all) do
 		if rec.Model and rec.Model.Parent then
 			rec.Model:Destroy()
