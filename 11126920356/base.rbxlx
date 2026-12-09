@@ -742,6 +742,14 @@ UIKit.Text = Color3.fromRGB(235, 232, 220)
 
 local player = Players.LocalPlayer
 local openModal -- { Name, Close }
+local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
+
+-- Vrai si le joueur utilise une manette (PS5 / Xbox) ou une télé
+function UIKit.IsPad()
+	local t = UserInputService:GetLastInputType()
+	return (t ~= nil and string.find(t.Name, "Gamepad") ~= nil) or GuiService:IsTenFootInterface()
+end
 
 function UIKit.new(class, props, parent)
 	local o = Instance.new(class)
@@ -821,11 +829,27 @@ function UIKit.modal(name, w, h, title)
 			m.OnClose()
 		end
 	end
-	UIKit.button(f, "X", UDim2.fromOffset(34, 28), UDim2.new(1, -42, 0, 6), m.Close, Color3.fromRGB(100, 40, 40))
+	local closeBtn = UIKit.button(f, "X", UDim2.fromOffset(34, 28), UDim2.new(1, -42, 0, 6), m.Close, Color3.fromRGB(100, 40, 40))
 	if openModal then
 		openModal.Close()
 	end
 	openModal = m
+	-- Manette : le curseur de sélection se place sur le premier bouton utile (○ / B ferme la fenêtre)
+	if UIKit.IsPad() then
+		task.defer(function()
+			if not g.Parent then
+				return
+			end
+			local target = closeBtn
+			for _, d in ipairs(f:GetDescendants()) do
+				if d:IsA("GuiButton") and d ~= closeBtn and d.Selectable and d.Visible then
+					target = d
+					break
+				end
+			end
+			GuiService.SelectedObject = target
+		end)
+	end
 	return m
 end
 
@@ -834,6 +858,12 @@ function UIKit.CloseModal()
 		openModal.Close()
 	end
 end
+
+UserInputService.InputBegan:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.ButtonB and openModal then
+		openModal.Close()
+	end
+end)
 
 function UIKit.ModalName()
 	return openModal and openModal.Name or nil
@@ -5936,7 +5966,9 @@ local Net = require(ReplicatedStorage:WaitForChild("Net"))
 local G = require(script.Parent:WaitForChild("GameState"))
 
 local Data = {}
-local STORE_NAME = "Terminus1987_v1"
+-- v2 : l'ancienne sauvegarde (v1) était restée bloquée à la nuit 3 ; la partie recommence à la nuit 1.
+-- Pour recommencer à zéro une autre fois, change simplement ce nom (v3, v4...).
+local STORE_NAME = "Terminus1987_v2"
 local store
 do
 	local ok, result = pcall(function()
@@ -7397,6 +7429,7 @@ end
 local function makeCard(rec)
 	local card = {
 		Name = CARD_NAMES[rec.BaseId] or rec.Name,
+		Guest = rec.Name, -- nom affiché au comptoir : sert à CardUI pour ne pas fermer la carte par erreur
 		Num = string.format("%04d %04d", rng:NextInteger(1000, 9999), rng:NextInteger(1000, 9999)),
 		Valid = string.format("%02d/%d", rng:NextInteger(1, 12), rng:NextInteger(1988, 1990)),
 		Skin = rec.Data.Skin,
@@ -7882,6 +7915,15 @@ function Guest.Bind(hotel)
 		Ticket = counter:WaitForChild("TicketPrompt"),
 		Card = counter:WaitForChild("CardPrompt"),
 	}
+	-- Les 5 ProximityPrompt (E R T V Y) étaient tous collés au même endroit du comptoir.
+	-- Ils sont remplacés par le pop-up ReceptionPanel (client) : on les rend inactifs ici.
+	for _, p in pairs(prompts) do
+		p.MaxActivationDistance = 0
+	end
+	local phonePrompt = counter:WaitForChild("PhonePrompt", 10)
+	if phonePrompt then
+		phonePrompt.MaxActivationDistance = 0
+	end
 	prompts.Accept.Triggered:Connect(function(player)
 		Guest.Decide(player, "Accept")
 	end)
@@ -10890,7 +10932,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GameMode = require(ReplicatedStorage:WaitForChild("GameMode"))
 
 local GAME_SCRIPTS = {
-	"GuestAnimator", "ReceptionNotice", "HUD", "ToolController", "CardUI",
+	"GuestAnimator", "ReceptionNotice", "ReceptionPanel", "HUD", "ToolController", "CardUI",
 	"RegistryUI", "CameraUI", "StationsUI", "PCDesktop", "Effects",
 }
 
@@ -12334,12 +12376,33 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		if selected == "Phone" then
 			if UIKit.OpenPhone then UIKit.OpenPhone(0) end
 		end
-	elseif input.UserInputType == Enum.UserInputType.MouseButton1 and selected then
+	elseif kc == Enum.KeyCode.DPadLeft or kc == Enum.KeyCode.DPadRight then
+		-- Manette : croix gauche / droite = changer d'outil
+		local order = ToolData.Order
+		local idx = 0
+		for i, id in ipairs(order) do
+			if id == selected then
+				idx = i
+			end
+		end
+		idx += (kc == Enum.KeyCode.DPadRight) and 1 or -1
+		if idx &lt; 1 then
+			idx = #order
+		elseif idx &gt; #order then
+			idx = 1
+		end
+		stopHold()
+		selected = order[idx]
+		refresh()
+		if selected == "Phone" and UIKit.OpenPhone then
+			UIKit.OpenPhone(0)
+		end
+	elseif (input.UserInputType == Enum.UserInputType.MouseButton1 or kc == Enum.KeyCode.ButtonR2) and selected then
 		useTool()
 	end
 end)
 UserInputService.InputEnded:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2 then
 		stopHold()
 	end
 end)
@@ -12362,6 +12425,368 @@ end)
 
 player:GetAttributeChangedSignal("Down"):Connect(stopHold)
 
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBXRECPANEL01"><Properties><string name="Name">ReceptionPanel</string><bool name="Disabled">true</bool><ProtectedString name="Source">-- ReceptionPanel (LocalScript dans StarterPlayer &gt; StarterPlayerScripts)
+-- Pop-up du client au comptoir : Accepter / Refuser / Carte / Ticket / Standard.
+-- Remplace les 5 ProximityPrompt qui s'affichaient tous au même endroit (ils sont désactivés côté serveur).
+--
+--   Clavier : E accepter · R refuser · V carte · T ticket · Y standard   (ALT gauche maintenu = souris pour cliquer)
+--   Manette : □ accepter · △ refuser · L1 carte · R1 ticket · L2 standard (les glyphes PS5 / Xbox s'adaptent)
+--   Tactile : touche les gros boutons
+--
+-- Tous les boutons sont dans UN SEUL cadre avec un UIListLayout : impossible qu'ils se superposent.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local ContextActionService = game:GetService("ContextActionService")
+local GuiService = game:GetService("GuiService")
+local RunService = game:GetService("RunService")
+
+local Net = require(ReplicatedStorage:WaitForChild("Net"))
+local UIKit = require(ReplicatedStorage:WaitForChild("UIKit"))
+
+local player = Players.LocalPlayer
+local action = Net.Event("ReceptionAction")
+local sheetEvent = Net.Event("GuestSheet")
+local requestSheet = Net.Event("RequestSheet")
+
+local SHOW_DISTANCE = 18 -- distance au comptoir pour voir le pop-up
+
+local sheet = { Present = false }
+local counter = nil
+local visible = false
+local bound = false
+local lastPress = 0
+
+task.spawn(function()
+	counter = workspace:WaitForChild("Hotel", 60):WaitForChild("Reception", 60):WaitForChild("Counter", 60)
+end)
+
+---------------------------------------------------------------------------
+-- Mode d'entrée : clavier / manette / tactile
+---------------------------------------------------------------------------
+local function inputMode()
+	if GuiService:IsTenFootInterface() then
+		return "pad"
+	end
+	local t = UserInputService:GetLastInputType().Name
+	if string.find(t, "Gamepad") then
+		return "pad"
+	elseif t == "Touch" then
+		return "touch"
+	end
+	return "kb"
+end
+
+---------------------------------------------------------------------------
+-- Interface
+---------------------------------------------------------------------------
+local gui = UIKit.gui("ReceptionPanel", 20)
+
+local panel = UIKit.new("Frame", {
+	Name = "Panel",
+	AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.fromScale(0.04, 0.5),
+	Size = UDim2.fromOffset(340, 0),
+	AutomaticSize = Enum.AutomaticSize.Y,
+	BackgroundColor3 = UIKit.Panel,
+	BackgroundTransparency = 0.05,
+	BorderSizePixel = 0,
+	Visible = false,
+}, gui)
+UIKit.new("UICorner", { CornerRadius = UDim.new(0, 12) }, panel)
+UIKit.new("UIStroke", { Color = UIKit.Gold, Thickness = 2 }, panel)
+UIKit.new("UIPadding", { PaddingTop = UDim.new(0, 12), PaddingBottom = UDim.new(0, 12), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }, panel)
+UIKit.new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center }, panel)
+local uiScale = UIKit.new("UIScale", { Scale = 1 }, panel)
+
+local function label(order, size, props)
+	local p = { LayoutOrder = order, Size = UDim2.new(1, 0, 0, size) }
+	for k, v in pairs(props or {}) do
+		p[k] = v
+	end
+	return UIKit.new("TextLabel", {
+		LayoutOrder = p.LayoutOrder, Size = p.Size, BackgroundTransparency = 1, Font = UIKit.Font,
+		TextColor3 = p.TextColor3 or UIKit.Text, TextSize = p.TextSize or 18, Text = p.Text or "",
+		TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Center, AutomaticSize = p.AutomaticSize or Enum.AutomaticSize.None,
+	}, panel)
+end
+
+label(1, 22, { Text = "CLIENT AU COMPTOIR", TextSize = 16, TextColor3 = UIKit.Gold })
+local nameL = label(2, 30, { Text = "", TextSize = 24 })
+local infoL = label(3, 20, { Text = "", TextSize = 15, TextColor3 = Color3.fromRGB(200, 196, 180), AutomaticSize = Enum.AutomaticSize.Y })
+
+local buttons = {} -- [action] = { Btn, Label, Key, Pad, Img, Enabled }
+
+local function makeButton(parent, act, text, color, size, keyText, padKey, order)
+	local b = UIKit.new("TextButton", {
+		Name = act, LayoutOrder = order or 0, Size = size, BackgroundColor3 = color, BorderSizePixel = 0,
+		Font = UIKit.Font, TextSize = 20, TextColor3 = UIKit.Text, Text = text, AutoButtonColor = true,
+		TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true,
+		Selectable = false, -- la manette utilise les raccourcis ; la croix ne doit pas voler le stick
+	}, parent)
+	UIKit.new("UICorner", { CornerRadius = UDim.new(0, 8) }, b)
+	UIKit.new("UIStroke", { Color = UIKit.Gold, Thickness = 1, Transparency = 0.5 }, b)
+	UIKit.new("UIPadding", { PaddingTop = UDim.new(0, 6) }, b)
+	local img = UIKit.new("ImageLabel", {
+		BackgroundTransparency = 1, Size = UDim2.fromOffset(26, 26), AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -3), Visible = false,
+	}, b)
+	local rec = { Btn = b, Text = text, Color = color, Key = keyText, Pad = padKey, Img = img, Enabled = true }
+	buttons[act] = rec
+	return rec
+end
+
+local BIG = UDim2.new(1, 0, 0, 64)
+local acceptB = makeButton(panel, "Accept", "✔  Accepter", Color3.fromRGB(40, 110, 60), BIG, "[E]", Enum.KeyCode.ButtonX, 4)
+local refuseB = makeButton(panel, "Refuse", "✖  Refuser", Color3.fromRGB(130, 40, 36), BIG, "[R]", Enum.KeyCode.ButtonY, 5)
+
+local row = UIKit.new("Frame", { LayoutOrder = 6, Size = UDim2.new(1, 0, 0, 58), BackgroundTransparency = 1 }, panel)
+UIKit.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, row)
+local SMALL = UDim2.new(1 / 3, -4, 1, 0)
+local NEUTRAL = Color3.fromRGB(60, 52, 40)
+local cardB = makeButton(row, "Card", "Carte", NEUTRAL, SMALL, "[V]", Enum.KeyCode.ButtonL1, 1)
+local ticketB = makeButton(row, "Ticket", "Ticket", NEUTRAL, SMALL, "[T]", Enum.KeyCode.ButtonR1, 2)
+local phoneB = makeButton(row, "Phone", "Standard", NEUTRAL, SMALL, "[Y]", Enum.KeyCode.ButtonL2, 3)
+for _, r in pairs({ cardB, ticketB, phoneB }) do
+	r.Btn.TextSize = 16
+end
+
+local hintL = label(7, 18, { Text = "Maintiens ALT pour cliquer", TextSize = 13, TextColor3 = Color3.fromRGB(150, 146, 132) })
+
+---------------------------------------------------------------------------
+-- Envoi des actions
+---------------------------------------------------------------------------
+local function send(act)
+	local now = os.clock()
+	if now - lastPress &lt; 0.35 then
+		return true
+	end
+	if act == "Phone" then
+		lastPress = now
+		if UIKit.OpenPhone then
+			UIKit.OpenPhone(0)
+		end
+		return true
+	end
+	if not sheet.Present then
+		return false -- pas de client : on laisse passer la touche
+	end
+	lastPress = now
+	if act == "Accept" and (sheet.Free or 0) &lt;= 0 then
+		UIKit.Say("Hôtel complet.", UIKit.Red)
+		return true
+	end
+	if act == "Ticket" and sheet.TicketAsked then
+		return true
+	end
+	action:FireServer(act)
+	return true
+end
+
+for act, rec in pairs(buttons) do
+	rec.Btn.MouseButton1Click:Connect(function()
+		if visible and rec.Enabled then
+			send(act)
+		end
+	end)
+end
+
+---------------------------------------------------------------------------
+-- Rafraîchissement des textes / états
+---------------------------------------------------------------------------
+local function refreshHints()
+	local mode = inputMode()
+	for _, rec in pairs(buttons) do
+		local img = ""
+		if mode == "pad" then
+			local ok, res = pcall(function()
+				return UserInputService:GetImageForKeyCode(rec.Pad)
+			end)
+			img = ok and res or ""
+			rec.Img.Image = img
+			rec.Img.Visible = img ~= ""
+			rec.Btn.Text = rec.Text .. (img ~= "" and "\n " or "\n" .. rec.Key)
+		elseif mode == "touch" then
+			rec.Img.Visible = false
+			rec.Btn.Text = rec.Text
+		else
+			rec.Img.Visible = false
+			rec.Btn.Text = rec.Text .. "\n" .. rec.Key
+		end
+	end
+	hintL.Visible = (mode == "kb")
+end
+
+local function setEnabled(rec, on)
+	rec.Enabled = on
+	rec.Btn.AutoButtonColor = on
+	rec.Btn.Active = on
+	rec.Btn.BackgroundColor3 = on and rec.Color or Color3.fromRGB(46, 44, 44)
+	rec.Btn.TextTransparency = on and 0 or 0.55
+end
+
+local function applySheet()
+	local present = sheet.Present == true
+	nameL.Visible = present
+	acceptB.Btn.Visible = present
+	refuseB.Btn.Visible = present
+	cardB.Btn.Visible = present
+	ticketB.Btn.Visible = present
+	if present then
+		nameL.Text = sheet.Name or "Client"
+		local bits = {}
+		if sheet.Bag and sheet.Bag ~= "" then
+			table.insert(bits, tostring(sheet.Bag))
+		end
+		if sheet.TicketAsked then
+			table.insert(bits, sheet.Ticket and "ticket : oui" or "TICKET : AUCUN")
+		end
+		if sheet.Pref then
+			table.insert(bits, "voudrait la chambre " .. sheet.Pref)
+		end
+		if sheet.Regular then
+			table.insert(bits, "habitué")
+		end
+		table.insert(bits, "chambres libres : " .. tostring(sheet.Free or 0))
+		infoL.Text = table.concat(bits, " · ")
+		setEnabled(acceptB, (sheet.Free or 0) &gt; 0)
+		acceptB.Text = (sheet.Free or 0) &gt; 0 and "✔  Accepter" or "Hôtel complet"
+		setEnabled(refuseB, true)
+		setEnabled(cardB, true)
+		setEnabled(ticketB, not sheet.TicketAsked)
+	else
+		infoL.Text = "Aucun client pour le moment."
+	end
+	setEnabled(phoneB, true)
+	refreshHints()
+end
+
+sheetEvent.OnClientEvent:Connect(function(s)
+	sheet = s or { Present = false }
+	applySheet()
+end)
+requestSheet:FireServer()
+applySheet()
+
+UserInputService.LastInputTypeChanged:Connect(refreshHints)
+
+---------------------------------------------------------------------------
+-- Raccourcis (clavier + manette) : actifs seulement quand le pop-up est visible
+---------------------------------------------------------------------------
+local BINDS = {
+	{ "RecAccept", "Accept", Enum.KeyCode.E, Enum.KeyCode.ButtonX },
+	{ "RecRefuse", "Refuse", Enum.KeyCode.R, Enum.KeyCode.ButtonY },
+	{ "RecCard", "Card", Enum.KeyCode.V, Enum.KeyCode.ButtonL1 },
+	{ "RecTicket", "Ticket", Enum.KeyCode.T, Enum.KeyCode.ButtonR1 },
+	{ "RecPhone", "Phone", Enum.KeyCode.Y, Enum.KeyCode.ButtonL2 },
+}
+
+local function bindAll()
+	if bound then
+		return
+	end
+	bound = true
+	for _, b in ipairs(BINDS) do
+		ContextActionService:BindActionAtPriority(b[1], function(_, state)
+			if state ~= Enum.UserInputState.Begin then
+				return Enum.ContextActionResult.Pass
+			end
+			if send(b[2]) then
+				return Enum.ContextActionResult.Sink
+			end
+			return Enum.ContextActionResult.Pass
+		end, false, Enum.ContextActionPriority.High.Value, b[3], b[4])
+	end
+end
+
+local function unbindAll()
+	if not bound then
+		return
+	end
+	bound = false
+	for _, b in ipairs(BINDS) do
+		ContextActionService:UnbindAction(b[1])
+	end
+end
+
+---------------------------------------------------------------------------
+-- Souris : ALT gauche maintenu libère le curseur (la caméra est verrouillée en 1ère personne)
+---------------------------------------------------------------------------
+UserInputService.InputBegan:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.LeftAlt and visible then
+		UIKit.freeMouse(gui)
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.LeftAlt then
+		local f = gui:FindFirstChild("FreeMouse")
+		if f then
+			f:Destroy()
+		end
+	end
+end)
+
+---------------------------------------------------------------------------
+-- Quand afficher le pop-up ?
+---------------------------------------------------------------------------
+local function shouldShow()
+	if workspace:GetAttribute("Phase") ~= "Night" then
+		return false
+	end
+	if not counter or not counter.Parent then
+		return false
+	end
+	if player:GetAttribute("Down") then
+		return false
+	end
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root or (root.Position - counter.Position).Magnitude &gt; SHOW_DISTANCE then
+		return false
+	end
+	local pg = player:FindFirstChild("PlayerGui")
+	if pg and pg:FindFirstChild("CardGui") then
+		return false
+	end
+	if UIKit.ModalName() then
+		return false
+	end
+	return true
+end
+
+local acc = 0
+RunService.Heartbeat:Connect(function(dt)
+	acc += dt
+	if acc &lt; 0.15 then
+		return
+	end
+	acc = 0
+	local cam = workspace.CurrentCamera
+	if cam then
+		local vp = cam.ViewportSize
+		local s = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.75, 1.6)
+		if GuiService:IsTenFootInterface() then
+			s *= 1.25
+		end
+		uiScale.Scale = s
+	end
+	local want = shouldShow()
+	if want ~= visible then
+		visible = want
+		panel.Visible = want
+		if want then
+			bindAll()
+			refreshHints()
+		else
+			unbindAll()
+			local f = gui:FindFirstChild("FreeMouse")
+			if f then
+				f:Destroy()
+			end
+		end
+	end
+end)
 </ProtectedString></Properties></Item><Item class="LocalScript" referent="RBXCARDUI01"><Properties><string name="Name">CardUI</string><bool name="Disabled">true</bool><ProtectedString name="Source">-- CardUI (LocalScript) : la CARTE du client (touche V au comptoir ; Echap pour fermer).
 -- Les clients humains ont une photo normale. Les monstres ont une photo qui ne ressemble pas
 -- vraiment à leur visage (sourire trop large, yeux vides, ombre...). Compare avec le client !
@@ -12372,6 +12797,7 @@ local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 local Debris = game:GetService("Debris")
+local GuiService = game:GetService("GuiService")
 
 local Net = require(ReplicatedStorage:WaitForChild("Net"))
 local UIKit = require(ReplicatedStorage:WaitForChild("UIKit"))
@@ -12530,8 +12956,23 @@ local function alive(token)
 	return current ~= nil and current.Token == token and current.Gui.Parent ~= nil
 end
 
+local function isPad()
+	local t = UserInputService:GetLastInputType()
+	return (t ~= nil and string.find(t.Name, "Gamepad") ~= nil) or GuiService:IsTenFootInterface()
+end
+
+local function focusPad(obj)
+	if isPad() and obj and obj.Parent then
+		GuiService.SelectedObject = obj
+	end
+end
+
 local function close()
 	if current then
+		local sel = GuiService.SelectedObject
+		if sel and sel:IsDescendantOf(current.Gui) then
+			GuiService.SelectedObject = nil
+		end
 		current.Gui:Destroy()
 		current = nil
 	end
@@ -12648,7 +13089,7 @@ local function show(card)
 	local token = tokenCounter
 	local gui = UIKit.gui("CardGui", 35)
 	UIKit.freeMouse(gui)
-	current = { Gui = gui, Name = card.Name, Token = token }
+	current = { Gui = gui, Name = card.Name, Guest = card.Guest or card.Name, Token = token }
 
 	local dim = box(gui, UDim2.fromScale(1, 1), nil, Color3.new(0, 0, 0), nil)
 	dim.BackgroundTransparency = 1
@@ -12718,11 +13159,12 @@ local function show(card)
 	local verdict = UIKit.label(panel, "", UDim2.new(1, -20, 0, 34), UDim2.fromOffset(10, 374), { TextSize = 26, TextColor3 = CYAN, Font = Enum.Font.Code, ZIndex = 5 })
 
 	-- Boutons
-	local closeB = UIKit.button(stage, "Rendre la carte  [Echap]", UDim2.fromOffset(250, 40), UDim2.new(0.5, -140, 1, 14), close)
+	local closeB = UIKit.button(stage, "Rendre la carte  [Echap / ○]", UDim2.fromOffset(250, 40), UDim2.new(0.5, -140, 1, 14), close)
 	closeB.AnchorPoint = Vector2.new(0.5, 0)
 	local anaB = UIKit.button(stage, "ANALYSER LE VISAGE", UDim2.fromOffset(250, 40), UDim2.new(0.5, 140, 1, 14), nil, Color3.fromRGB(20, 80, 84))
 	anaB.AnchorPoint = Vector2.new(0.5, 0)
 	anaB.TextColor3 = CYAN
+	task.defer(focusPad, anaB)
 
 	local running = false
 	anaB.MouseButton1Click:Connect(function()
@@ -12731,6 +13173,7 @@ local function show(card)
 		end
 		running = true
 		anaB.Visible = false
+		focusPad(closeB)
 		task.spawn(function()
 			blip(SND_PING, 0.6, 1.4)
 			-- la carte glisse à gauche, le panneau arrive
@@ -12870,13 +13313,13 @@ Net.Event("ShowCard").OnClientEvent:Connect(show)
 
 -- ferme la carte quand le client part / change
 Net.Event("GuestSheet").OnClientEvent:Connect(function(s)
-	if current and (not s or not s.Present or s.Name ~= current.Name) then
+	if current and (not s or not s.Present or s.Name ~= current.Guest) then
 		close()
 	end
 end)
 
 UserInputService.InputBegan:Connect(function(input)
-	if current and input.KeyCode == Enum.KeyCode.Escape then
+	if current and (input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.ButtonB) then
 		close()
 	end
 end)
@@ -12904,7 +13347,7 @@ end)
 Net.Event("RequestBook"):FireServer()
 
 local function openBook()
-	local m = UIKit.modal("Book", 780, 520, "LIVRE DES MONSTRES  (B pour fermer)")
+	local m = UIKit.modal("Book", 780, 520, "LIVRE DES MONSTRES  (B / ○ pour fermer)")
 	local f = m.Frame
 	local list = UIKit.new("ScrollingFrame", { Size = UDim2.fromOffset(240, 466), Position = UDim2.fromOffset(10, 44), BackgroundColor3 = Color3.fromRGB(18, 16, 14), BorderSizePixel = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 6 }, f)
 	UIKit.new("UIListLayout", { Padding = UDim.new(0, 3) }, list)
@@ -12955,7 +13398,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then
 		return
 	end
-	if input.KeyCode == Enum.KeyCode.B then
+	if input.KeyCode == Enum.KeyCode.B or input.KeyCode == Enum.KeyCode.ButtonSelect then
 		if UIKit.PCHost and UIKit.PCHost.has("Book") then
 			UIKit.PCHost.close("Book")
 		elseif UIKit.ModalName() == "Book" then
