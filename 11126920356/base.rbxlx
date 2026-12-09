@@ -4876,14 +4876,26 @@ local Lighting = game:GetService("Lighting")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Build = ServerScriptService:WaitForChild("Build")
-local Exterior = require(Build:WaitForChild("BuildExterior"))
-local Lobby = require(Build:WaitForChild("BuildLobby"))
-local Reception = require(Build:WaitForChild("BuildReception"))
-local Corridor = require(Build:WaitForChild("BuildCorridor"))
-local Ambience = require(Build:WaitForChild("BuildAmbience"))
-local Rooms = require(Build:WaitForChild("BuildRooms"))
-local Stations = require(Build:WaitForChild("BuildStations"))
-local BusBuilder = require(Build:WaitForChild("BuildBus"))
+-- require protégé : si un module de construction est cassé, on le signale et on continue
+local function safeRequire(name)
+	local ok, mod = pcall(function()
+		return require(Build:WaitForChild(name, 10))
+	end)
+	if ok and type(mod) == "table" then
+		return mod
+	end
+	warn("[Terminus] Module de construction '" .. name .. "' impossible à charger : " .. tostring(mod))
+	return { build = function() end, start = function() end }
+end
+
+local Exterior = safeRequire("BuildExterior")
+local Lobby = safeRequire("BuildLobby")
+local Reception = safeRequire("BuildReception")
+local Corridor = safeRequire("BuildCorridor")
+local Ambience = safeRequire("BuildAmbience")
+local Rooms = safeRequire("BuildRooms")
+local Stations = safeRequire("BuildStations")
+local BusBuilder = safeRequire("BuildBus")
 
 local old = Workspace:FindFirstChild("Hotel")
 if old then
@@ -4924,10 +4936,19 @@ bloom.Size = 18
 bloom.Threshold = 1.4
 bloom.Parent = Lighting
 
-Exterior.build(hotel)
-Lobby.build(hotel)
-Reception.build(hotel)
-Corridor.build(hotel)
+for _, step in ipairs({
+	{ "extérieur", Exterior },
+	{ "hall", Lobby },
+	{ "réception", Reception },
+	{ "couloir", Corridor },
+}) do
+	local ok, err = pcall(function()
+		step[2].build(hotel)
+	end)
+	if not ok then
+		warn("[Terminus] Construction '" .. step[1] .. "' : " .. tostring(err))
+	end
+end
 
 -- Gameplay : chambres jouables, postes de travail (cuisine, PC, caméras), bus de nuit
 -- Parentés à Workspace d'abord pour que les modules puissent chercher dans l'hôtel.
@@ -4978,7 +4999,14 @@ for _, d in ipairs(hotel:GetDescendants()) do
 	end
 end
 
-Ambience.start(hotel)
+do
+	local ok, err = pcall(function()
+		Ambience.start(hotel)
+	end)
+	if not ok then
+		warn("[Terminus] Ambiance : " .. tostring(err))
+	end
+end
 Workspace:SetAttribute("HotelReady", true)
 print("[Terminus] Hôtel construit : extérieur, hall, réception, couloir, ambiance.")
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">RoomService</string><ProtectedString name="Source">-- RoomService (ModuleScript dans ServerScriptService)
@@ -9864,7 +9892,14 @@ local Services = ServerScriptService:WaitForChild("Services")
 local G = require(Services:WaitForChild("GameState"))
 
 local function load(name)
-	return require(Services:WaitForChild(name))
+	local ok, mod = pcall(function()
+		return require(Services:WaitForChild(name, 10))
+	end)
+	if ok and type(mod) == "table" then
+		return mod
+	end
+	warn("[Terminus] Service '" .. name .. "' impossible à charger : " .. tostring(mod))
+	return {}
 end
 
 G.Svc = {
@@ -9888,10 +9923,22 @@ G.Svc = {
 }
 
 -- On attend la fin de la construction de l'hôtel
-while not Workspace:GetAttribute("HotelReady") do
-	Workspace:GetAttributeChangedSignal("HotelReady"):Wait()
+local t0 = os.clock()
+while not Workspace:GetAttribute("HotelReady") and os.clock() - t0 &lt; 45 do
+	task.wait(0.25)
 end
-local hotel = Workspace:WaitForChild("Hotel")
+if not Workspace:GetAttribute("HotelReady") then
+	warn("[Terminus] L'hôtel n'est pas prêt après 45 s : HotelBuilder est bloqué ou en erreur. Regarde les messages de la fenêtre Output.")
+end
+local hotel = Workspace:WaitForChild("Hotel", 10)
+if not hotel then
+	warn("[Terminus] Aucun dossier Workspace.Hotel : la construction a échoué. Les joueurs sont chargés quand même.")
+	Players.CharacterAutoLoads = true
+	for _, pl in ipairs(Players:GetPlayers()) do
+		pl:LoadCharacter()
+	end
+	return
+end
 
 G.ResetStocks()
 
@@ -9906,14 +9953,28 @@ for _, name in ipairs(order) do
 		end
 	end
 end
+-- Chaque Bind tourne dans son propre thread : un WaitForChild qui ne trouve jamais son objet
+-- ne bloque plus tout le démarrage, et on le signale au lieu de rester figé en silence.
+local pending = {}
 for _, name in ipairs({ "Kitchen", "Guest", "Monster", "Ritual", "Event", "Bus", "Station" }) do
 	local svc = G.Svc[name]
 	if svc and svc.Bind then
-		local ok, err = pcall(svc.Bind, hotel)
-		if not ok then
-			warn("[Terminus] Bind " .. name .. " : " .. tostring(err))
-		end
+		pending[name] = true
+		task.spawn(function()
+			local ok, err = pcall(svc.Bind, hotel)
+			if not ok then
+				warn("[Terminus] Bind " .. name .. " : " .. tostring(err))
+			end
+			pending[name] = nil
+		end)
 	end
+end
+local t1 = os.clock()
+while next(pending) and os.clock() - t1 &lt; 20 do
+	task.wait(0.25)
+end
+for name in pairs(pending) do
+	warn("[Terminus] Bind " .. name .. " BLOQUÉ : un objet attendu (WaitForChild) n'existe pas dans l'hôtel. Cherche un message 'Construction ...' plus haut.")
 end
 
 G.Svc.Night.Run()
