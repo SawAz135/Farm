@@ -1,4 +1,67 @@
-<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><Meta name="ExplicitAutoJoints">true</Meta><Item class="Workspace" referent="RBX0"><Properties><string name="Name">Workspace</string></Properties></Item><Item class="Lighting" referent="RBX1"><Properties><string name="Name">Lighting</string></Properties></Item><Item class="ReplicatedStorage" referent="RBX7"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Config</string><ProtectedString name="Source">-- Config (ModuleScript dans ReplicatedStorage)
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><Meta name="ExplicitAutoJoints">true</Meta><Item class="Workspace" referent="RBX0"><Properties><string name="Name">Workspace</string></Properties></Item><Item class="Lighting" referent="RBX1"><Properties><string name="Name">Lighting</string></Properties></Item><Item class="ReplicatedStorage" referent="RBX7"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="ModuleScript" referent="RBX9001"><Properties><string name="Name">GameMode</string><ProtectedString name="Source">-- GameMode (ModuleScript dans ReplicatedStorage)
+-- Dit si ce serveur est un LOBBY (écran XP, groupes) ou une PARTIE (l'hôtel, les nuits).
+-- Le mode est stocké dans l'attribut "Mode" de Workspace : "Lobby" ou "Game".
+--
+--  * Serveur public normal            -&gt; Lobby
+--  * Serveur réservé créé par le lobby -&gt; Game
+--  * Studio                            -&gt; LobbyConfig.StudioMode ("Lobby" par défaut) ;
+--                                         le bouton Jouer du lobby lance alors la partie dans le même serveur.
+
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local M = {}
+
+-- Serveur : calcule le mode de départ
+function M.Initial()
+	local Config = require(script.Parent:WaitForChild("LobbyConfig"))
+	if RunService:IsStudio() then
+		return Config.StudioMode == "Game" and "Game" or "Lobby"
+	end
+	if game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then
+		return "Game"
+	end
+	return "Lobby"
+end
+
+-- Serveur seulement : change le mode
+function M.Set(mode)
+	if RunService:IsServer() then
+		Workspace:SetAttribute("Mode", mode)
+	end
+end
+
+-- Serveur ou joueur : attend que le mode soit connu, puis le renvoie
+function M.Get(timeout)
+	local m = Workspace:GetAttribute("Mode")
+	local t0 = os.clock()
+	while m == nil and os.clock() - t0 &lt; (timeout or 20) do
+		task.wait(0.1)
+		m = Workspace:GetAttribute("Mode")
+	end
+	return m or "Lobby"
+end
+
+-- Appelle fn(mode) à chaque changement de mode
+function M.OnChanged(fn)
+	return Workspace:GetAttributeChangedSignal("Mode"):Connect(function()
+		fn(Workspace:GetAttribute("Mode"))
+	end)
+end
+
+return M
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX9002"><Properties><string name="Name">LobbyConfig</string><ProtectedString name="Source">-- LobbyConfig (ModuleScript dans ReplicatedStorage)
+-- Réglages du lobby. Le lobby et la partie sont dans le MÊME jeu : plus besoin de Place ID.
+local Config = {}
+
+Config.GameName = "TERMINUS 1987"
+Config.MaxGroup = 4              -- joueurs max par groupe
+Config.GamePlaceId = 0           -- 0 = ce même jeu (recommandé). Ne change que si la partie est dans un autre lieu.
+Config.Music = ""               -- ID Roblox de LobbyMusic.ogg (vide = pas de musique dans le lobby)
+Config.StudioMode = "Lobby"      -- Test dans Studio : "Lobby" = voir l'écran XP, "Game" = lancer la partie directement
+
+return Config
+</ProtectedString></Properties></Item><Item class="RemoteEvent" referent="RBX9003"><Properties><string name="Name">LobbyRemote</string></Properties></Item><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Config</string><ProtectedString name="Source">-- Config (ModuleScript dans ReplicatedStorage)
 -- Tous les réglages du jeu au même endroit. Modifie ici, pas dans les autres scripts.
 -- (Prix, durées, pourboires, difficulté, sons...)
 
@@ -146,9 +209,9 @@ Config.Events = {
 -- Sons : colle ici tes propres identifiants "rbxassetid://..." (musique synthé, jumpscare, etc.)
 -- Laisser vide = silence pour ce son (rien ne casse).
 Config.Audio = {
-	Music = "",            -- boucle synthé années 80, calme
+	Music = "rbxassetid://2893921424",            -- ambiance horreur (ID trouvé sur le web, à tester) ; remplaçable par Music.ogg
 	MusicTense = "",       -- couche inquiétante (monte avec la nuit)
-	Stinger = "",          -- coup sec (jumpscare)
+	Stinger = "rbxassetid://150829983",          -- cri (ID trouvé sur le web, à tester) ; remplaçable par Stinger.ogg
 	Heartbeat = "",
 	Knock = "",
 	Bell = "",
@@ -800,7 +863,244 @@ function UIKit.Money()
 end
 
 return UIKit
-</ProtectedString></Properties></Item></Item><Item class="ServerScriptService" referent="RBX11"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="ModuleScript" referent="RBX31"><Properties><string name="Name">GuestRig</string><ProtectedString name="Source">-- GuestRig (ModuleScript dans ServerScriptService)
+</ProtectedString></Properties></Item></Item><Item class="ServerScriptService" referent="RBX11"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX9004"><Properties><string name="Name">ModeBoot</string><ProtectedString name="Source">-- ModeBoot (Script dans ServerScriptService)
+-- Premier script du serveur : choisit Lobby ou Game, puis allume les bons scripts.
+--   Lobby -&gt; LobbyServer
+--   Game  -&gt; HotelBuilder puis GameMain (ils sont éteints au départ dans l'explorateur)
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+local Workspace = game:GetService("Workspace")
+
+local GameMode = require(ReplicatedStorage:WaitForChild("GameMode"))
+
+local lobbyOn, gameOn = false, false
+
+local function enable(name)
+	local s = ServerScriptService:WaitForChild(name, 10)
+	if s then
+		s.Enabled = true
+	else
+		warn("[Terminus] Script introuvable : " .. name)
+	end
+end
+
+local function apply(mode)
+	if mode == "Game" then
+		if gameOn then
+			return
+		end
+		gameOn = true
+		print("[Terminus] Mode PARTIE : construction de l'hôtel")
+		enable("HotelBuilder")
+		enable("GameMain")
+	else
+		if lobbyOn then
+			return
+		end
+		lobbyOn = true
+		print("[Terminus] Mode LOBBY")
+		enable("LobbyServer")
+	end
+end
+
+GameMode.Set(GameMode.Initial())
+apply(Workspace:GetAttribute("Mode"))
+GameMode.OnChanged(apply)
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX9005"><Properties><string name="Name">LobbyServer</string><bool name="Disabled">true</bool><ProtectedString name="Source">-- LobbyServer (Script dans ServerScriptService)
+-- Gère les groupes (créer / rejoindre par code / quitter) et le lancement de la partie.
+-- Éteint au départ : c'est ModeBoot qui l'allume quand le serveur est un lobby.
+-- Lancer = téléporter le groupe dans un serveur réservé de CE MÊME jeu (mode Game).
+-- Dans Studio (pas de téléportation) : la partie démarre directement dans ce serveur.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TeleportService = game:GetService("TeleportService")
+local RunService = game:GetService("RunService")
+
+Players.CharacterAutoLoads = false
+
+local Config = require(ReplicatedStorage:WaitForChild("LobbyConfig"))
+local GameMode = require(ReplicatedStorage:WaitForChild("GameMode"))
+local Remote = ReplicatedStorage:FindFirstChild("LobbyRemote")
+if not Remote then
+	Remote = Instance.new("RemoteEvent")
+	Remote.Name = "LobbyRemote"
+	Remote.Parent = ReplicatedStorage
+end
+
+local groups = {}      -- code -&gt; { Code, Host, Members = {Player}, Starting }
+local playerGroup = {} -- Player -&gt; code
+local lastAction = {}  -- Player -&gt; os.clock()
+
+local LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+
+local function newCode()
+	for _ = 1, 50 do
+		local code = ""
+		for _ = 1, 4 do
+			local i = math.random(1, #LETTERS)
+			code ..= string.sub(LETTERS, i, i)
+		end
+		if not groups[code] then
+			return code
+		end
+	end
+	return tostring(math.random(1000, 9999))
+end
+
+local function stateOf(g)
+	local members = {}
+	for _, p in ipairs(g.Members) do
+		table.insert(members, { UserId = p.UserId, Name = p.DisplayName })
+	end
+	return { Code = g.Code, HostId = g.Host.UserId, Max = Config.MaxGroup, Members = members }
+end
+
+local function broadcast(g)
+	local st = stateOf(g)
+	for _, p in ipairs(g.Members) do
+		Remote:FireClient(p, "Group", st)
+	end
+end
+
+local function leave(player)
+	local code = playerGroup[player]
+	if not code then
+		return
+	end
+	playerGroup[player] = nil
+	local g = groups[code]
+	if not g then
+		return
+	end
+	local i = table.find(g.Members, player)
+	if i then
+		table.remove(g.Members, i)
+	end
+	if player.Parent then
+		Remote:FireClient(player, "Group", nil)
+	end
+	if #g.Members == 0 then
+		groups[code] = nil
+	else
+		if g.Host == player then
+			g.Host = g.Members[1]
+		end
+		broadcast(g)
+	end
+end
+
+local function create(player)
+	leave(player)
+	local code = newCode()
+	local g = { Code = code, Host = player, Members = { player }, Starting = false }
+	groups[code] = g
+	playerGroup[player] = code
+	broadcast(g)
+end
+
+local function join(player, code)
+	if type(code) ~= "string" then
+		return
+	end
+	code = string.upper(string.gsub(code, "%s", ""))
+	local g = groups[code]
+	if not g then
+		Remote:FireClient(player, "Error", "Groupe introuvable", "Aucun groupe ne correspond au code « " .. code .. " ».")
+		return
+	end
+	if playerGroup[player] == code then
+		return
+	end
+	if g.Starting then
+		Remote:FireClient(player, "Error", "Trop tard", "Ce groupe est déjà en train de lancer la partie.")
+		return
+	end
+	if #g.Members &gt;= Config.MaxGroup then
+		Remote:FireClient(player, "Error", "Groupe complet", "Ce groupe a déjà " .. Config.MaxGroup .. " joueurs.")
+		return
+	end
+	leave(player)
+	table.insert(g.Members, player)
+	playerGroup[player] = code
+	broadcast(g)
+end
+
+local function launch(list, g)
+	if g then
+		g.Starting = true
+	end
+	for _, p in ipairs(list) do
+		Remote:FireClient(p, "Launching")
+	end
+
+	-- Test dans Studio : la téléportation n'existe pas, la partie démarre dans ce serveur
+	if RunService:IsStudio() then
+		GameMode.Set("Game")
+		return
+	end
+
+	local placeId = Config.GamePlaceId ~= 0 and Config.GamePlaceId or game.PlaceId
+	local ok, err = pcall(function()
+		local options = Instance.new("TeleportOptions")
+		options.ReservedServerAccessCode = TeleportService:ReserveServer(placeId)
+		local ids = {}
+		for _, p in ipairs(list) do
+			table.insert(ids, p.UserId)
+		end
+		options:SetTeleportData({ FromLobby = true, GroupSize = #list, PartyUserIds = ids })
+		TeleportService:TeleportAsync(placeId, list, options)
+	end)
+	if not ok then
+		warn("[Lobby] Téléportation échouée : " .. tostring(err))
+		if g then
+			g.Starting = false
+		end
+		for _, p in ipairs(list) do
+			Remote:FireClient(p, "LaunchFailed")
+			Remote:FireClient(p, "Error", "Échec du lancement", "Impossible de lancer la partie (" .. tostring(err) .. "). Réessaie dans un instant.")
+		end
+	end
+end
+
+Remote.OnServerEvent:Connect(function(player, action, arg)
+	local now = os.clock()
+	if lastAction[player] and now - lastAction[player] &lt; 0.4 then
+		return
+	end
+	lastAction[player] = now
+
+	if action == "Create" then
+		create(player)
+	elseif action == "Join" then
+		join(player, arg)
+	elseif action == "Leave" then
+		leave(player)
+	elseif action == "List" then
+		local out = {}
+		for _, g in pairs(groups) do
+			if not g.Starting and #g.Members &lt; Config.MaxGroup then
+				table.insert(out, { Code = g.Code, Host = g.Host.DisplayName, Count = #g.Members, Max = Config.MaxGroup })
+			end
+		end
+		Remote:FireClient(player, "List", out)
+	elseif action == "Start" then
+		local g = groups[playerGroup[player]]
+		if g and g.Host == player and not g.Starting then
+			launch(table.clone(g.Members), g)
+		end
+	elseif action == "Solo" then
+		leave(player)
+		launch({ player }, nil)
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	leave(player)
+	lastAction[player] = nil
+end)
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX31"><Properties><string name="Name">GuestRig</string><ProtectedString name="Source">-- GuestRig (ModuleScript dans ServerScriptService)
 -- Fabrique les clients : vrai personnage R6 (Motor6D) habillé selon GuestData.Style,
 -- avec nom, bulle de dialogue et clé. L'animation (marche, respiration, regard, gestes)
 -- est jouée côté joueur par le LocalScript GuestAnimator, à partir des attributs du modèle :
@@ -2555,7 +2855,8 @@ local function luggageCart(f, x, z)
 	for _, dx in ipairs({ -1.8, 1.8 }) do
 		for _, dz in ipairs({ -1, 1 }) do
 			Kit.part(f, "CartPost", Vector3.new(0.15, 3.6, 0.15), Vector3.new(x + dx, FH + 3, z + dz), C.Brass, Enum.Material.Metal)
-			Kit.ball(f, "CartWheel", 0.7, Vector3.new(x + dx, FH + 0.4, z + dz), C.Iron, Enum.Material.Metal)
+			Kit.part(f, "CartLeg", Vector3.new(0.15, 0.7, 0.15), Vector3.new(x + dx, FH + 0.7, z + dz), C.Brass, Enum.Material.Metal)
+			Kit.ball(f, "CartWheel", 0.7, Vector3.new(x + dx, FH + 0.35, z + dz), C.Iron, Enum.Material.Metal)
 		end
 	end
 	for _, dz in ipairs({ -1, 1 }) do
@@ -2661,8 +2962,8 @@ function Lobby.build(hotel)
 	Kit.ball(f, "ClockPendulum", 0.8, Vector3.new(19.2, FH + 2.6, -33), C.Brass, Enum.Material.Metal)
 
 	luggageCart(f, -18.5, -34)
-	plant(f, 18, -36)
-	plant(f, -12, -36.2)
+	plant(f, 18, -35.4)
+	plant(f, -12, -35.4)
 
 	-- Tableaux
 	Kit.painting(f, Vector3.new(-21.8, FH + 7.6, -32), Vector3.new(1, 0, 0), 3.4, 4.4, 11)
@@ -3077,7 +3378,7 @@ local function buildRack(f)
 		local x = bx - 1.55
 		while x &lt; bx + 1.4 do
 			local w = brng:NextNumber(0.14, 0.3)
-			local h = brng:NextNumber(1.1, 1.6)
+			local h = (s == 4) and brng:NextNumber(0.5, 0.8) or brng:NextNumber(1.1, 1.6)
 			part(f, "Book", Vector3.new(w, h, 0.7), Vector3.new(x + w / 2, sy + 0.075 + h / 2, bz + 0.2), bookColors[brng:NextInteger(1, #bookColors)], Enum.Material.Fabric)
 			x = x + w + 0.02
 		end
@@ -3581,6 +3882,323 @@ function Ambience.start(hotel)
 end
 
 return Ambience
+</ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBXPOLISH1"><Properties><string name="Name">BuildPolish</string><ProtectedString name="Source">-- BuildPolish (ModuleScript dans ServerScriptService &gt; Build)
+-- Couche de finition ajoutée APRÈS la construction : atmosphère, lustres, tapis de couloir,
+-- appliques, tableaux, banquettes, plantes, et meubles supplémentaires dans les 10 chambres.
+-- Tout est décoratif (non solide) : ça ne change ni le gameplay ni les chemins des clients.
+-- Chaque section est protégée : si l'une plante, les autres continuent (voir l'Output "[Terminus] Polish").
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Lighting = game:GetService("Lighting")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local RoomData = require(ReplicatedStorage:WaitForChild("RoomData"))
+local Kit = require(script.Parent:WaitForChild("BuildKit"))
+
+local FH = Config.Layout.FloorHeight
+local METAL, WOOD, NEON = Enum.Material.Metal, Enum.Material.Wood, Enum.Material.Neon
+local FABRIC, GLASS, PLASTIC = Enum.Material.Fabric, Enum.Material.Glass, Enum.Material.SmoothPlastic
+
+local GOLD = Color3.fromRGB(176, 132, 52)
+local BRASS = Color3.fromRGB(150, 114, 56)
+local DARKWOOD = Color3.fromRGB(46, 30, 20)
+local MIDWOOD = Color3.fromRGB(78, 50, 32)
+local VELVET = Color3.fromRGB(104, 26, 34)
+local CREAM = Color3.fromRGB(235, 205, 150)
+
+local Polish = {}
+
+-- pièce décorative : ancrée, sans collision
+local function deco(parent, name, size, where, color, mat)
+	local p = Kit.part(parent, name, size, where, color, mat)
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	return p
+end
+
+local function folder(parent, name)
+	local f = Instance.new("Folder")
+	f.Name = name
+	f.Parent = parent
+	return f
+end
+
+local function noCollide(f)
+	for _, d in ipairs(f:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+		end
+	end
+end
+
+-- Applique murale. dir = +1 si la lampe regarde vers +x, -1 vers -x
+local function sconce(f, pos, dir)
+	deco(f, "PSconcePlate", Vector3.new(0.12, 1.2, 0.5), pos, BRASS, METAL)
+	deco(f, "PSconceArm", Vector3.new(0.5, 0.12, 0.12), pos + Vector3.new(dir * 0.3, -0.1, 0), BRASS, METAL)
+	local bulb = deco(f, "PSconceBulb", Vector3.new(0.3, 0.5, 0.3), pos + Vector3.new(dir * 0.55, 0.25, 0), CREAM, NEON)
+	local shade = Kit.cylinder(f, "PSconceShade", 0.7, 0.7, pos + Vector3.new(dir * 0.55, 0.3, 0), Color3.fromRGB(230, 200, 150), GLASS)
+	shade.Transparency = 0.5
+	shade.CanCollide = false
+	Kit.light(bulb, 28, 1.8, Color3.fromRGB(255, 190, 120))
+end
+
+---------------------------------------------------------------------------
+-- Atmosphère
+---------------------------------------------------------------------------
+local function atmosphere()
+	for _, c in ipairs(Lighting:GetChildren()) do
+		if c.Name == "PolishAtmosphere" or c.Name == "PolishDepth" then
+			c:Destroy()
+		end
+	end
+	local at = Instance.new("Atmosphere")
+	at.Name = "PolishAtmosphere"
+	at.Density = 0.3
+	at.Offset = 0.2
+	at.Color = Color3.fromRGB(170, 150, 125)
+	at.Decay = Color3.fromRGB(60, 45, 40)
+	at.Glare = 0
+	at.Haze = 1.4
+	at.Parent = Lighting
+
+	local dof = Instance.new("DepthOfFieldEffect")
+	dof.Name = "PolishDepth"
+	dof.FarIntensity = 0.22
+	dof.NearIntensity = 0
+	dof.FocusDistance = 38
+	dof.InFocusRadius = 60
+	dof.Parent = Lighting
+
+	local grade = Lighting:FindFirstChild("OldFilm")
+	if grade then
+		grade.Contrast = 0.28
+		grade.Saturation = -0.3
+	end
+	local bloom = Lighting:FindFirstChild("Glow")
+	if bloom then
+		bloom.Intensity = 0.34
+		bloom.Size = 24
+		bloom.Threshold = 1.1
+	end
+	pcall(function()
+		Lighting.EnvironmentSpecularScale = 0.6
+		Lighting.EnvironmentDiffuseScale = 0.4
+	end)
+end
+
+---------------------------------------------------------------------------
+-- Hall : deux lustres
+---------------------------------------------------------------------------
+local function chandelier(parent, c)
+	local f = folder(parent, "Chandelier")
+	local ceilY = FH + 13
+	local rodH = ceilY - c.Y
+	Kit.cylinder(f, "ChandRod", rodH, 0.25, Vector3.new(c.X, c.Y + rodH / 2, c.Z), Color3.fromRGB(40, 32, 24), METAL)
+	local body = Kit.ball(f, "ChandBody", 1.0, c, GOLD, METAL)
+	Kit.ball(f, "ChandFinial", 0.5, c - Vector3.new(0, 0.95, 0), GOLD, METAL)
+
+	local function tier(radius, y, n, tag)
+		for i = 0, n - 1 do
+			local a = i / n * math.pi * 2
+			local p = Vector3.new(c.X + math.cos(a) * radius, y, c.Z + math.sin(a) * radius)
+			Kit.beam(f, "ChandArm" .. tag, c + Vector3.new(0, y - c.Y + 0.3, 0), p, 0.14, GOLD, METAL)
+			Kit.ball(f, "ChandKnob" .. tag, 0.36, p, GOLD, METAL)
+			Kit.cylinder(f, "ChandCandle" .. tag, 0.6, 0.22, p + Vector3.new(0, 0.45, 0), Color3.fromRGB(240, 232, 210), PLASTIC)
+			Kit.ball(f, "ChandFlame" .. tag, 0.24, p + Vector3.new(0, 0.85, 0), CREAM, NEON)
+			local drop = Kit.ball(f, "ChandCrystal" .. tag, 0.22, p - Vector3.new(0, 0.5, 0), Color3.fromRGB(205, 228, 255), GLASS)
+			drop.Transparency = 0.25
+		end
+	end
+	tier(2.7, c.Y - 0.3, 8, "Low")
+	tier(1.5, c.Y + 0.9, 6, "High")
+	Kit.light(body, 40, 2.4, Color3.fromRGB(255, 200, 140))
+	noCollide(f)
+end
+
+local function hall(hotel)
+	local f = folder(hotel, "PolishHall")
+	chandelier(f, Vector3.new(0, FH + 9.2, -25))
+	chandelier(f, Vector3.new(0, FH + 9.2, -16))
+end
+
+---------------------------------------------------------------------------
+-- Couloir : tapis, appliques, tableaux, banquettes, plantes
+---------------------------------------------------------------------------
+local function bench(f, x, z, backDir)
+	local seatY = FH + 1.9
+	deco(f, "BenchSeat", Vector3.new(1.8, 0.3, 4.2), Vector3.new(x, seatY, z), MIDWOOD, WOOD)
+	deco(f, "BenchCushion", Vector3.new(1.5, 0.2, 3.8), Vector3.new(x, seatY + 0.25, z), VELVET, FABRIC)
+	deco(f, "BenchBack", Vector3.new(0.3, 1.7, 4.2), Vector3.new(x + backDir * 0.75, seatY + 0.9, z), MIDWOOD, WOOD)
+	deco(f, "BenchBackPad", Vector3.new(0.15, 1.2, 3.8), Vector3.new(x + backDir * 0.55, seatY + 0.95, z), VELVET, FABRIC)
+	for _, dx in ipairs({ -0.7, 0.7 }) do
+		for _, dz in ipairs({ -1.8, 1.8 }) do
+			deco(f, "BenchLeg", Vector3.new(0.25, 1.75, 0.25), Vector3.new(x + dx, FH + 0.875, z + dz), DARKWOOD, WOOD)
+		end
+	end
+end
+
+local function palm(f, x, z)
+	Kit.cylinder(f, "PPalmPot", 1.8, 2.0, Vector3.new(x, FH + 0.9, z), Color3.fromRGB(104, 58, 38), Enum.Material.Concrete)
+	Kit.cylinder(f, "PPalmRim", 0.25, 2.3, Vector3.new(x, FH + 1.85, z), GOLD, METAL)
+	Kit.cylinder(f, "PPalmTrunk", 3.0, 0.35, Vector3.new(x, FH + 3.4, z), Color3.fromRGB(76, 52, 30), WOOD)
+	for i = 0, 7 do
+		local a = i / 8 * math.pi * 2
+		local tip = Vector3.new(x + math.cos(a) * 2.0, FH + 5.0 + (i % 2) * 0.7, z + math.sin(a) * 2.0)
+		Kit.beam(f, "PPalmLeaf", Vector3.new(x, FH + 4.8, z), tip, 0.28, Color3.fromRGB(34, 78, 40), Enum.Material.Grass)
+		Kit.ball(f, "PPalmTip", 0.8, tip, Color3.fromRGB(40, 90, 46), Enum.Material.Grass)
+	end
+	Kit.ball(f, "PPalmCrown", 1.5, Vector3.new(x, FH + 5.0, z), Color3.fromRGB(30, 70, 36), Enum.Material.Grass)
+end
+
+local function corridor(hotel)
+	local f = folder(hotel, "PolishCorridor")
+
+	-- tapis de couloir rouge et or (laisse libres le rond blanc et la flaque)
+	for _, seg in ipairs({ { -4.5, 35.5 }, { 44.5, 49.5 }, { 54.5, 79.5 } }) do
+		local a, b = seg[1], seg[2]
+		local mid, len = (a + b) / 2, b - a
+		deco(f, "RunnerBase", Vector3.new(5.2, 0.03, len), Vector3.new(0, FH + 0.075, mid), Color3.fromRGB(96, 24, 22), FABRIC)
+		for _, sx in ipairs({ -1, 1 }) do
+			deco(f, "RunnerGold", Vector3.new(0.18, 0.035, len), Vector3.new(sx * 2.3, FH + 0.08, mid), Color3.fromRGB(170, 126, 52), FABRIC)
+			deco(f, "RunnerDark", Vector3.new(0.1, 0.035, len), Vector3.new(sx * 2.0, FH + 0.08, mid), Color3.fromRGB(50, 12, 12), FABRIC)
+		end
+		local z = a + 1.5
+		while z &lt; b - 1 do
+			local cf = CFrame.new(0, FH + 0.085, z) * CFrame.Angles(0, math.rad(45), 0)
+			deco(f, "RunnerDiamond", Vector3.new(1.5, 0.035, 1.5), cf, Color3.fromRGB(150, 110, 48), FABRIC)
+			deco(f, "RunnerDiamondIn", Vector3.new(0.9, 0.04, 0.9), cf, Color3.fromRGB(60, 14, 14), FABRIC)
+			z += 3
+		end
+	end
+
+	-- paintings, appliques et banquettes entre les portes
+	local pf = folder(f, "Paintings")
+	local seed = 40
+	for _, z in ipairs({ 22, 34, 46, 58 }) do
+		seed += 1
+		Kit.painting(pf, Vector3.new(4.8, FH + 6.8, z), Vector3.new(-1, 0, 0), 2.6, 3.2, seed)
+		seed += 1
+		Kit.painting(pf, Vector3.new(-4.8, FH + 6.8, z), Vector3.new(1, 0, 0), 2.6, 3.2, seed)
+		for _, dz in ipairs({ -2.4, 2.4 }) do
+			sconce(f, Vector3.new(4.94, FH + 6.8, z + dz), -1)
+			sconce(f, Vector3.new(-4.94, FH + 6.8, z + dz), 1)
+		end
+	end
+	noCollide(pf)
+	bench(f, 3.9, 34, 1)
+	bench(f, -3.9, 34, -1)
+
+	-- lampes au-dessus des portes
+	for _, room in ipairs(RoomData.Rooms) do
+		local s = room.S
+		deco(f, "DoorLampBar", Vector3.new(0.25, 0.12, 1.6), Vector3.new(s * 4.8, FH + 8.9, room.Z), BRASS, METAL)
+		deco(f, "DoorLampGlow", Vector3.new(0.1, 0.06, 1.4), Vector3.new(s * 4.7, FH + 8.82, room.Z), CREAM, NEON)
+	end
+
+	-- plantes devant la sortie de secours
+	local pl = folder(f, "Plants")
+	palm(pl, -3.8, 74)
+	palm(pl, 3.8, 74)
+	noCollide(pl)
+end
+
+---------------------------------------------------------------------------
+-- Chambres : meubles et finitions en plus
+---------------------------------------------------------------------------
+local function room(hotel, rooms, rm)
+	local rf = rooms:FindFirstChild("Room" .. rm.Number)
+	if not rf then
+		return
+	end
+	local f = folder(rf, "Polish")
+	local s, zc = rm.S, rm.Zc
+	local function at(u, v, y)
+		return Vector3.new(s * (6 + u), FH + y, zc + v)
+	end
+	local function box(name, su, sv, sy, u, v, y, color, mat)
+		return deco(f, name, Vector3.new(su, sy, sv), at(u, v, y), color, mat)
+	end
+
+	-- lambris et cimaise sur les deux murs longs, corniche au plafond
+	for _, v in ipairs({ -3.93, 3.93 }) do
+		box("Wainscot", 17.8, 0.12, 3.5, 9.9, v, 1.75, DARKWOOD, WOOD)
+		box("ChairRail", 17.8, 0.16, 0.16, 9.9, v * 0.99, 3.58, GOLD, METAL)
+		box("Cornice", 17.8, 0.4, 0.5, 9.9, v * 0.95, 10.75, MIDWOOD, WOOD)
+	end
+
+	-- lit : pieds de lit, colonnes, pied de lit, oreiller supplémentaire, pli de couverture
+	box("Footboard", 0.25, 4.0, 1.6, 11.3, 1.9, 0.8, Color3.fromRGB(70, 44, 28), WOOD)
+	for _, v in ipairs({ 0.0, 3.8 }) do
+		box("BedPost", 0.3, 0.3, 3.0, 11.3, v, 1.5, DARKWOOD, WOOD)
+		local fin = Kit.ball(f, "BedFinial", 0.45, at(11.3, v, 3.2), GOLD, METAL)
+		fin.CanCollide = false
+	end
+	box("PillowTop", 0.9, 2.0, 0.3, 16.9, 1.9, 2.1, Color3.fromRGB(246, 242, 232), FABRIC)
+	box("BlanketFold", 1.2, 4.1, 0.3, 15.9, 1.9, 1.9, Color3.fromRGB(120, 40, 40), FABRIC)
+
+	-- commode avec tiroirs et miroir (mur sud)
+	box("Dresser", 2.6, 1.4, 2.2, 7.75, -3.2, 1.1, Color3.fromRGB(64, 40, 26), WOOD)
+	box("DresserTop", 2.8, 1.6, 0.15, 7.75, -3.2, 2.275, Color3.fromRGB(96, 64, 40), WOOD)
+	for _, y in ipairs({ 0.5, 1.1, 1.7 }) do
+		box("DrawerFront", 2.3, 0.05, 0.5, 7.75, -2.48, y, Color3.fromRGB(86, 56, 36), WOOD)
+		box("DrawerKnob", 0.2, 0.12, 0.2, 7.75, -2.42, y, BRASS, METAL)
+	end
+	box("DresserMirrorFrame", 1.8, 0.12, 2.4, 7.75, -3.92, 4.4, GOLD, METAL)
+	local glass = box("DresserMirror", 1.5, 0.1, 2.1, 7.75, -3.85, 4.4, Color3.fromRGB(150, 162, 168), METAL)
+	glass.Reflectance = 0.35
+
+	-- tringle à rideaux, lumière de lune
+	local rod = box("CurtainRod", 0.15, 4.8, 0.15, 17.4, 1.9, 7.6, GOLD, METAL)
+	local moon = Instance.new("PointLight")
+	moon.Name = "MoonLight"
+	moon.Color = Color3.fromRGB(130, 160, 255)
+	moon.Brightness = 1.2
+	moon.Range = 16
+	moon.Shadows = false
+	moon.Parent = rod
+
+	-- rosace du plafonnier
+	local rose = Kit.cylinder(f, "CeilingRose", 0.1, 2.0, at(9, 0, 10.95), GOLD, METAL)
+	rose.CanCollide = false
+
+	noCollide(f)
+end
+
+local function rooms(hotel)
+	local rs = hotel:FindFirstChild("Rooms")
+	if not rs then
+		return
+	end
+	for _, rm in ipairs(RoomData.Rooms) do
+		local ok, err = pcall(room, hotel, rs, rm)
+		if not ok then
+			warn("[Terminus] Polish chambre " .. rm.Number .. " : " .. tostring(err))
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+
+function Polish.run(hotel)
+	for _, step in ipairs({
+		{ "atmosphère", atmosphere },
+		{ "hall", hall },
+		{ "couloir", corridor },
+		{ "chambres", rooms },
+	}) do
+		local ok, err = pcall(step[2], hotel)
+		if not ok then
+			warn("[Terminus] Polish '" .. step[1] .. "' : " .. tostring(err))
+		end
+	end
+	print("[Terminus] Polish : décor de finition ajouté.")
+end
+
+return Polish
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX100"><Properties><string name="Name">BuildCorridor</string><ProtectedString name="Source">-- BuildCorridor (ModuleScript dans ServerScriptService &gt; Build)
 -- Le couloir des chambres, d'après la photo de référence : murs jaunâtres sales avec la bande
 -- rouge et jaune, sol de béton luisant, plafond à dalles, gros tuyaux, ventilos qui tournent,
@@ -3917,6 +4535,7 @@ local function buildLeadIn(f)
 	local xz = 10
 	Kit.cylinder(f, "Extinguisher", 1.6, 0.6, Vector3.new(-(HALF - 0.5), FH + 3.5, xz), Color3.fromRGB(190, 30, 30), METAL)
 	Kit.cylinder(f, "ExtNeck", 0.4, 0.25, Vector3.new(-(HALF - 0.5), FH + 4.5, xz), BLACK, METAL)
+	part(f, "ExtBracket", Vector3.new(0.3, 0.3, 0.5), Vector3.new(-(HALF - 0.15), FH + 3.5, xz), Color3.fromRGB(70, 72, 76), METAL)
 	local sign = part(f, "ExtSign", Vector3.new(0.1, 0.9, 0.9), Vector3.new(-(HALF - 0.1), FH + 6, xz), Color3.fromRGB(190, 30, 30), Enum.Material.SmoothPlastic)
 	Kit.label(sign, "ExtGui", Enum.NormalId.Right, "EXT", Color3.fromRGB(255, 255, 255), 60)
 	for _, sy in ipairs({ 3.0, 4.0 }) do
@@ -3926,7 +4545,7 @@ local function buildLeadIn(f)
 
 	-- plante morte
 	Kit.cylinder(f, "DeadPlantPot", 1.6, 1.8, Vector3.new(HALF - 1.1, FH + 0.8, 11), Color3.fromRGB(110, 60, 40), Enum.Material.Concrete)
-	Kit.ball(f, "DeadPlantLeaves", 3.0, Vector3.new(HALF - 1.1, FH + 3, 11), Color3.fromRGB(70, 62, 30), Enum.Material.Grass)
+	Kit.ball(f, "DeadPlantLeaves", 2.6, Vector3.new(HALF - 1.1, FH + 3, 11), Color3.fromRGB(70, 62, 30), Enum.Material.Grass)
 end
 
 ---------------------------------------------------------------------------
@@ -4268,12 +4887,12 @@ local function buildRoom(hotel, rooms, room)
 
 	-- table de nuit, lampe, téléphone
 	box("Nightstand", 1.6, 1.6, 2.2, 17.1, -1.0, 1.1, Color3.fromRGB(80, 52, 34), WOOD)
-	local bulb = Kit.ball(rf, "BedLampBulb", 0.7, Vector3.new(s * (6 + 17.4), FH + 3.6, zc - 1.6), Kit.Colors.Cream, NEON)
+	local bulb = Kit.ball(rf, "BedLampBulb", 0.7, Vector3.new(s * (6 + 17.4), FH + 3.35, zc - 1.6), Kit.Colors.Cream, NEON)
 	bulb.CanCollide = false
 	Kit.light(bulb, 15, 0.7, Color3.fromRGB(255, 190, 120)).Name = "BedLamp"
 	box("LampBase", 0.4, 0.4, 0.8, 17.4, -1.6, 2.6, Kit.Colors.Brass, METAL, false)
-	local phone = box("PhoneProp", 0.9, 0.9, 0.35, 16.9, -0.5, 2.4, Color3.fromRGB(20, 20, 22), PLASTIC, false)
-	box("PhoneHandset", 0.9, 0.25, 0.2, 16.9, -0.5, 2.62, Color3.fromRGB(14, 14, 16), PLASTIC, false)
+	local phone = box("PhoneProp", 0.9, 0.9, 0.35, 16.9, -0.75, 2.375, Color3.fromRGB(20, 20, 22), PLASTIC, false)
+	box("PhoneHandset", 0.9, 0.25, 0.2, 16.9, -0.75, 2.62, Color3.fromRGB(14, 14, 16), PLASTIC, false)
 	prompt(phone, "PhonePrompt", Enum.KeyCode.E, "Téléphone de la chambre " .. room.Number, "Appeler", 0, 7)
 
 	-- baignoire
@@ -4286,7 +4905,7 @@ local function buildRoom(hotel, rooms, room)
 	local water = box("TubWater", 4.9, 2.2, 0.1, 8.1, 2.7, 0.35, Color3.fromRGB(110, 150, 190), Enum.Material.Glass, false)
 	water.Transparency = 1
 	water.Reflectance = 0.2
-	cylinderAt("Faucet", 0.8, 0.25, 5.8, 2.7, 2.6, Kit.Colors.Brass, METAL)
+	cylinderAt("Faucet", 0.8, 0.25, 5.55, 2.7, 2.4, Kit.Colors.Brass, METAL)
 
 	-- armoire, table, chaise
 	box("Wardrobe", 2.6, 1.6, 6.4, 3.3, 3.1, 3.2, Color3.fromRGB(64, 40, 26), WOOD)
@@ -4294,8 +4913,14 @@ local function buildRoom(hotel, rooms, room)
 	local table1 = Kit.cylinder(rf, "TableTop", 0.2, 2.2, Vector3.new(s * (6 + 3.8), FH + 2.4, zc + 1.0), Color3.fromRGB(96, 64, 40), WOOD)
 	table1.CanCollide = true
 	cylinderAt("TableStem", 2.3, 0.4, 3.8, 1.0, 1.15, Color3.fromRGB(60, 40, 26), WOOD)
-	box("Chair", 1.3, 1.3, 0.3, 5.4, 1.0, 1.4, Color3.fromRGB(110, 70, 44), WOOD, false)
-	box("ChairBack", 0.2, 1.3, 1.4, 5.9, 1.0, 2.2, Color3.fromRGB(110, 70, 44), WOOD, false)
+	local chairC = Color3.fromRGB(110, 70, 44)
+	box("Chair", 1.3, 1.3, 0.3, 5.3, -0.6, 1.4, chairC, WOOD, false)
+	box("ChairBack", 0.2, 1.3, 1.5, 5.85, -0.6, 2.3, chairC, WOOD, false)
+	for _, lu in ipairs({ -0.55, 0.55 }) do
+		for _, lv in ipairs({ -0.55, 0.55 }) do
+			box("ChairLeg", 0.15, 0.15, 1.25, 5.3 + lu, -0.6 + lv, 0.625, chairC, WOOD, false)
+		end
+	end
 
 	-- fenêtre (fond de la chambre) et rideaux
 	box("WindowFrame", 0.3, 3.6, 4.2, 18.0, 1.9, 5.2, Color3.fromRGB(60, 40, 28), WOOD, false)
@@ -4347,31 +4972,37 @@ local function buildRoom(hotel, rooms, room)
 	-- un détail unique par chambre
 	local d = room.Id
 	if d == 1 then
-		box("Painting", 0.1, 2.6, 2.0, 10, -4.0, 6, Color3.fromRGB(40, 70, 90), PLASTIC, false)
+		box("Painting", 2.6, 0.1, 2.0, 10, -3.95, 6, Color3.fromRGB(40, 70, 90), PLASTIC, false)
 	elseif d == 2 then
 		local bowl = Kit.ball(rf, "FishBowl", 0.9, Vector3.new(s * (6 + 3.8), FH + 3.0, zc + 1.0), Color3.fromRGB(120, 180, 210), Enum.Material.Glass)
 		bowl.Transparency = 0.5
 		bowl.CanCollide = false
 	elseif d == 3 then
+		box("TVStand", 1.8, 2.0, 1.55, 17.0, -3.0, 0.775, Color3.fromRGB(70, 46, 30), WOOD)
 		box("TV", 1.6, 2.0, 1.5, 17.0, -3.0, 2.3, Color3.fromRGB(30, 30, 32), PLASTIC)
 		box("TVScreen", 0.1, 1.6, 1.1, 16.2, -3.0, 2.3, Color3.fromRGB(150, 160, 150), NEON, false)
 	elseif d == 4 then
 		cylinderAt("PlantPot", 1.2, 1.2, 1.0, -3.2, 0.6, Color3.fromRGB(120, 66, 44), Enum.Material.Concrete)
 		Kit.ball(rf, "PlantLeaves", 2.4, Vector3.new(s * 7, FH + 2.4, zc - 3.2), Color3.fromRGB(50, 90, 46), Enum.Material.Grass).CanCollide = false
 	elseif d == 5 then
-		box("Radio", 1.1, 0.5, 0.7, 17.1, -1.2, 2.8, Color3.fromRGB(110, 70, 40), WOOD, false)
+		box("Radio", 0.8, 0.5, 0.7, 16.7, -1.5, 2.55, Color3.fromRGB(110, 70, 40), WOOD, false)
 	elseif d == 6 then
-		box("Mirror", 0.1, 2.2, 3.4, 10, 3.9, 5.2, Color3.fromRGB(150, 160, 164), METAL, false).Reflectance = 0.3
+		box("Mirror", 2.2, 0.1, 3.4, 10, 3.95, 5.2, Color3.fromRGB(150, 160, 164), METAL, false).Reflectance = 0.3
 	elseif d == 7 then
-		box("SuitcaseRack", 2.0, 2.4, 0.4, 12, -3.3, 1.6, Color3.fromRGB(90, 60, 36), WOOD, false)
-		box("Suitcase", 1.6, 2.0, 0.9, 12, -3.3, 2.2, Color3.fromRGB(60, 50, 44), Enum.Material.Leather, false)
+		box("SuitcaseRack", 2.0, 2.4, 0.4, 12, -2.8, 1.6, Color3.fromRGB(90, 60, 36), WOOD, false)
+		for _, lu in ipairs({ -0.9, 0.9 }) do
+			for _, lv in ipairs({ -1.1, 1.1 }) do
+				box("RackLeg", 0.2, 0.2, 1.4, 12 + lu, -2.8 + lv, 0.7, Color3.fromRGB(90, 60, 36), WOOD, false)
+			end
+		end
+		box("Suitcase", 1.6, 2.0, 0.9, 12, -2.8, 2.2, Color3.fromRGB(60, 50, 44), Enum.Material.Leather, false)
 	elseif d == 8 then
 		Kit.ball(rf, "Teddy", 0.9, Vector3.new(s * (6 + 15), FH + 2.2, zc + 3.0), Color3.fromRGB(150, 100, 60), FABRIC).CanCollide = false
 	elseif d == 9 then
-		cylinderAt("FloorLampPole", 5, 0.12, 6, 3.3, 2.5, Kit.Colors.Brass, METAL)
-		cylinderAt("FloorLampShade", 1, 1.4, 6, 3.3, 5.4, Color3.fromRGB(230, 200, 150), FABRIC)
+		cylinderAt("FloorLampPole", 5, 0.12, 11.5, -3.3, 2.5, Kit.Colors.Brass, METAL)
+		cylinderAt("FloorLampShade", 1, 1.4, 11.5, -3.3, 5.4, Color3.fromRGB(230, 200, 150), FABRIC)
 	else
-		box("Tapestry", 0.1, 3.4, 3.4, 9, -4.0, 5.4, Color3.fromRGB(120, 60, 50), FABRIC, false)
+		box("Tapestry", 3.4, 0.1, 3.4, 9, -3.95, 5.4, Color3.fromRGB(120, 60, 50), FABRIC, false)
 	end
 
 	-- invites devant la porte : ouvrir (E) et livrer (Q)
@@ -4778,6 +5409,7 @@ local function buildReceptionExtras(hotel)
 	end
 	pr("RefusePrompt", Enum.KeyCode.R, "Refuser le client", false)
 	pr("TicketPrompt", Enum.KeyCode.T, "Demander le ticket de bus", false)
+	pr("CardPrompt", Enum.KeyCode.V, "Demander la carte du client", false)
 	pr("PhonePrompt", Enum.KeyCode.Y, "Standard téléphonique", true)
 	-- téléphone du standard
 	local ph = part(hotel.Reception, "Switchboard", Vector3.new(1.6, 0.5, 1.2), Vector3.new(-18.8, FH + 3.25, -4.6), Color3.fromRGB(24, 24, 26), PLASTIC)
@@ -4877,7 +5509,108 @@ function Bus.build(hotel)
 end
 
 return Bus
-</ProtectedString></Properties></Item></Item><Item class="Script" referent="RBX8"><Properties><string name="Name">HotelBuilder</string><ProtectedString name="Source">-- HotelBuilder (Script dans ServerScriptService)
+</ProtectedString></Properties></Item></Item><Item class="ModuleScript" referent="RBXPASSAGEFIX1"><Properties><string name="Name">PassageFix</string><ProtectedString name="Source">-- PassageFix (ModuleScript dans ServerScriptService)
+-- Répare le PASSAGE hall -&gt; arche -&gt; couloir des chambres.
+-- 1) Toute pièce solide qui se trouve dans les "voies" de passage (là où les clients et les joueurs
+--    marchent) devient traversable (CanCollide = false). Le décor reste visible.
+-- 2) Vérifie ensuite avec le Pathfinding qu'on peut aller de la porte d'entrée jusqu'à chaque chambre.
+--    Si ce n'est pas le cas, on élargit les voies et on recommence.
+-- Le résultat est écrit dans la fenêtre Output (cherche "[Terminus] Passage").
+
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local PathfindingService = game:GetService("PathfindingService")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local RoomData = require(ReplicatedStorage:WaitForChild("RoomData"))
+local FH = Config.Layout.FloorHeight
+
+local PassageFix = {}
+
+-- Voies à garder libres (x0, x1, z0, z1). Hauteur : de FH+0.7 (on enjambe les petits objets) à FH+7 (tête).
+local LANES = {
+	{ Name = "Hall (porte -&gt; arche)", X0 = -2.4, X1 = 2.4, Z0 = -34.5, Z1 = -6.5 },
+	{ Name = "Arche",                 X0 = -4.6, X1 = 4.6, Z0 = -7.5,  Z1 = -4 },
+	{ Name = "Couloir",               X0 = -3.0, X1 = 3.0, Z0 = -5,    Z1 = 79 },
+}
+local SKIP = { Floor = true, Ceiling = true, EndWall = true, Wall = true, DoorBlock = true, Baseplate = true, Terrain = true }
+
+local function sweep(hotel, extra)
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { hotel }
+	params.MaxParts = 1000
+	local fixed = {}
+	for _, lane in ipairs(LANES) do
+		local x0, x1 = lane.X0 - extra, lane.X1 + extra
+		local z0, z1 = lane.Z0, lane.Z1
+		local cf = CFrame.new((x0 + x1) / 2, FH + 3.85, (z0 + z1) / 2)
+		local size = Vector3.new(x1 - x0, 6.3, z1 - z0)
+		for _, p in ipairs(Workspace:GetPartBoundsInBox(cf, size, params)) do
+			if p.CanCollide and not SKIP[p.Name] and p:IsA("BasePart") then
+				p.CanCollide = false
+				table.insert(fixed, lane.Name .. ": " .. p.Name)
+			end
+		end
+	end
+	return fixed
+end
+
+local function pathOk(a, b)
+	local ok, status = pcall(function()
+		local path = PathfindingService:CreatePath({ AgentRadius = 1.8, AgentHeight = 5, AgentCanJump = false })
+		path:ComputeAsync(a, b)
+		return path.Status
+	end)
+	return ok and status == Enum.PathStatus.Success
+end
+
+local function failures()
+	local bad = {}
+	local door = Vector3.new(0, FH + 3, -34)
+	local arch = Vector3.new(0, FH + 3, -9)
+	if not pathOk(door, arch) then
+		table.insert(bad, "porte -&gt; arche")
+	end
+	if not pathOk(arch, Vector3.new(0, FH + 3, 76)) then
+		table.insert(bad, "arche -&gt; fond du couloir")
+	end
+	for _, room in ipairs(RoomData.Rooms) do
+		if not pathOk(arch, RoomData.FrontPoint(room)) then
+			table.insert(bad, "arche -&gt; chambre " .. room.Number)
+		end
+	end
+	return bad
+end
+
+function PassageFix.run(hotel)
+	RunService.Heartbeat:Wait()
+	local fixed = sweep(hotel, 0)
+	local bad = failures()
+	local pass = 1
+	while #bad &gt; 0 and pass &lt; 3 do
+		pass += 1
+		local more = sweep(hotel, 0.6 * pass)
+		for _, n in ipairs(more) do
+			table.insert(fixed, n)
+		end
+		bad = failures()
+	end
+	Workspace:SetAttribute("PassageFixed", #fixed)
+	print(string.format("[Terminus] Passage hall/couloir : %d pièce(s) rendue(s) traversable(s).", #fixed))
+	if #fixed &gt; 0 then
+		print("[Terminus] Passage - détail : " .. table.concat(fixed, " | "))
+	end
+	if #bad &gt; 0 then
+		warn("[Terminus] Passage encore bloqué pour : " .. table.concat(bad, ", ") .. " (envoie-moi cette ligne)")
+	else
+		print("[Terminus] Passage OK : la porte, l'arche, le couloir et les 10 chambres sont joignables.")
+	end
+end
+
+return PassageFix
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX8"><Properties><string name="Name">HotelBuilder</string><bool name="Disabled">true</bool><ProtectedString name="Source">-- HotelBuilder (Script dans ServerScriptService)
 -- Construit l'hôtel au lancement en appelant les modules du dossier Build :
 -- extérieur (rue, escalier, façade), hall d'entrée, réception, couloir des chambres.
 
@@ -4973,6 +5706,24 @@ for _, step in ipairs({
 	end)
 	if not ok then
 		warn("[Terminus] Construction '" .. step[1] .. "' : " .. tostring(err))
+	end
+end
+
+do
+	local ok, err = pcall(function()
+		require(script.Parent:WaitForChild("PassageFix")).run(hotel)
+	end)
+	if not ok then
+		warn("[Terminus] PassageFix : " .. tostring(err))
+	end
+end
+
+do
+	local ok, err = pcall(function()
+		require(Build:WaitForChild("BuildPolish")).run(hotel)
+	end)
+	if not ok then
+		warn("[Terminus] Polish : " .. tostring(err))
 	end
 end
 
@@ -6132,6 +6883,7 @@ local notice = Net.Event("ReceptionNotice")
 local sheetEvent = Net.Event("GuestSheet")
 local requestSheet = Net.Event("RequestSheet")
 local actionEvent = Net.Event("ReceptionAction")
+local cardEvent = Net.Event("ShowCard")
 local sfx = Net.Event("Sfx")
 
 local L = Config.Layout
@@ -6222,6 +6974,7 @@ local function sheet()
 		s.Bag = bagLabel(g)
 		s.Ticket = g.TicketAsked and g.HasTicket or nil
 		s.TicketAsked = g.TicketAsked
+		s.CardAsked = g.CardAsked
 		s.Line = g.LastLine
 		s.Cue = g.Cue
 		s.Pref = g.Quirk.Room and not g.IsMonster and RoomData.Rooms[g.Quirk.Room].Number or nil
@@ -6262,6 +7015,9 @@ local function refreshPrompts()
 	end
 	prompts.Refuse.Enabled = can
 	prompts.Ticket.Enabled = can and not g.TicketAsked
+	if prompts.Card then
+		prompts.Card.Enabled = can
+	end
 	pushSheet()
 end
 
@@ -6460,7 +7216,7 @@ local function newRecord(baseData, def, twin)
 		BaseId = baseData.Id, Name = baseData.Name, Data = baseData, ModelData = modelData,
 		IsMonster = def ~= nil, Def = def, Twin = twin,
 		State = "Arriving", Mood = 0.5, Waited = 0,
-		HasTicket = not (def and def.NoTicket), TicketAsked = false,
+		HasTicket = not (def and def.NoTicket), TicketAsked = false, CardAsked = false,
 		Quirk = GuestData.Quirk(baseData.Id),
 	}
 	if def then
@@ -6581,6 +7337,88 @@ end
 ---------------------------------------------------------------------------
 -- Décisions à la réception
 ---------------------------------------------------------------------------
+-- CARTE DU CLIENT : photo normale pour les humains, photo "qui cloche" pour les monstres.
+local CARD_NAMES = {
+	"Marc LEROY", "Sophie MARTEL", "Eric DUPUIS", "Karim BENALI", "Nathalie VOISIN", "Thierry GAUTIER", "Henri DELACROIX",
+	"Julien MARCHAND", "Sandrine FABRE", "Patrick MOREL", "Stéphane NOËL", "Laurent CARON", "Valérie AUBERT", "Didier ROUX",
+	"Wayne HOLLIS", "Olivier PERRIN", "Cindy LAMBERT", "Bruno SIMON", "Corinne FAURE", "Pascal LEMAIRE",
+}
+local HAIRS = {
+	Color3.fromRGB(50, 34, 24), Color3.fromRGB(20, 20, 22), Color3.fromRGB(170, 120, 60), Color3.fromRGB(120, 60, 40),
+	Color3.fromRGB(210, 190, 120), Color3.fromRGB(90, 90, 96),
+}
+local CARD_KINDS = {
+	Ghost = { "HollowEyes", "PaleBlank" },
+	Demon = { "RedEyes", "Fangs" },
+	Shadow = { "HalfDark", "TooManyShadows" },
+	Faker = { "WideGrin", "StretchedSmile", "SlidingFace" },
+}
+local CARD_LINES = { "Voici ma carte.", "Tenez.", "(tend la carte sans un mot)", "Ma carte... regardez bien.", "Elle est à moi, cette carte." }
+
+local ANALYSIS_KEYS = { "Symétrie", "Sourire", "Regard", "Teint", "Contour" }
+local KIND_HITS = {
+	WideGrin = { "Sourire", "Symétrie" }, StretchedSmile = { "Sourire", "Contour" }, SlidingFace = { "Symétrie", "Contour" },
+	HollowEyes = { "Regard", "Teint" }, PaleBlank = { "Teint", "Sourire" },
+	RedEyes = { "Regard" }, Fangs = { "Sourire" },
+	HalfDark = { "Contour", "Teint" }, TooManyShadows = { "Symétrie", "Regard" },
+}
+-- Analyse biométrique : humain = tout est vert ; monstre = 1 à 2 mesures qui s'effondrent.
+-- Plus la nuit avance, moins c'est net (mode Insane) ; une photo floue d'humain peut aussi paraître douteuse.
+local function analyse(card)
+	local m = {}
+	for _, k in ipairs(ANALYSIS_KEYS) do
+		m[k] = rng:NextInteger(88, 99)
+		if card.Kind == "BadPhoto" then
+			m[k] = rng:NextInteger(62, 82)
+		end
+	end
+	if card.Kind ~= "Normal" and card.Kind ~= "BadPhoto" then
+		local lo, hi = 4, 24
+		if card.Sev == 2 then
+			lo, hi = 20, 44
+		elseif card.Sev == 1 then
+			lo, hi = 46, 66
+		end
+		local hits = KIND_HITS[card.Kind] or { "Symétrie", "Sourire" }
+		for _, k in ipairs(ANALYSIS_KEYS) do
+			m[k] = rng:NextInteger(70, 95)
+		end
+		for _, k in ipairs(hits) do
+			m[k] = rng:NextInteger(lo, hi)
+		end
+	end
+	local list = {}
+	for _, k in ipairs(ANALYSIS_KEYS) do
+		table.insert(list, { Name = k, Value = m[k] })
+	end
+	return list
+end
+
+local function makeCard(rec)
+	local card = {
+		Name = CARD_NAMES[rec.BaseId] or rec.Name,
+		Num = string.format("%04d %04d", rng:NextInteger(1000, 9999), rng:NextInteger(1000, 9999)),
+		Valid = string.format("%02d/%d", rng:NextInteger(1, 12), rng:NextInteger(1988, 1990)),
+		Skin = rec.Data.Skin,
+		Hair = HAIRS[(rec.BaseId % #HAIRS) + 1],
+		Kind = "Normal", Sev = 3,
+	}
+	if rec.IsMonster and rec.Def then
+		local list = CARD_KINDS[rec.Def.Type] or CARD_KINDS.Faker
+		card.Kind = list[rng:NextInteger(1, #list)]
+		-- plus la nuit avance, plus l'anomalie est discrète (mode Insane : il faut bien regarder)
+		local night = G.Night or 1
+		card.Sev = night &lt;= 2 and 3 or (night &lt;= 4 and 2 or 1)
+		if rec.Def.Type == "Faker" then
+			card.Sev = math.max(card.Sev, 2)
+		end
+	elseif rng:NextNumber() &lt; 0.2 then
+		card.Kind = "BadPhoto" -- photo moche mais humain : évite de refuser tout le monde
+	end
+	card.Analysis = analyse(card)
+	return card
+end
+
 function Guest.Decide(player, action)
 	local P = G.Svc.Player
 	local g = front()
@@ -6592,6 +7430,18 @@ function Guest.Decide(player, action)
 		return
 	end
 	if P.IsDown(player) then
+		return
+	end
+
+	if action == "Card" then
+		g.CardAsked = true
+		g.Card = g.Card or makeCard(g)
+		if not g.CardSaid then
+			g.CardSaid = true
+			Guest.Say(g, pick(CARD_LINES), 3)
+		end
+		cardEvent:FireClient(player, g.Card)
+		pushSheet()
 		return
 	end
 
@@ -6665,7 +7515,7 @@ function Guest.Decide(player, action)
 end
 
 actionEvent.OnServerEvent:Connect(function(player, action)
-	if action == "Accept" or action == "Refuse" or action == "Ticket" then
+	if action == "Accept" or action == "Refuse" or action == "Ticket" or action == "Card" then
 		Guest.Decide(player, action)
 	end
 end)
@@ -7030,6 +7880,7 @@ function Guest.Bind(hotel)
 		Accept = counter:WaitForChild("RoomPrompt"),
 		Refuse = counter:WaitForChild("RefusePrompt"),
 		Ticket = counter:WaitForChild("TicketPrompt"),
+		Card = counter:WaitForChild("CardPrompt"),
 	}
 	prompts.Accept.Triggered:Connect(function(player)
 		Guest.Decide(player, "Accept")
@@ -7039,6 +7890,9 @@ function Guest.Bind(hotel)
 	end)
 	prompts.Ticket.Triggered:Connect(function(player)
 		Guest.Decide(player, "Ticket")
+	end)
+	prompts.Card.Triggered:Connect(function(player)
+		Guest.Decide(player, "Card")
 	end)
 	refreshScreen()
 	refreshPrompts()
@@ -9921,7 +10775,7 @@ function Tutorial.Init()
 end
 
 return Tutorial
-</ProtectedString></Properties></Item></Item><Item class="Script" referent="RBX2027"><Properties><string name="Name">GameMain</string><ProtectedString name="Source">-- GameMain (Script dans ServerScriptService)
+</ProtectedString></Properties></Item></Item><Item class="Script" referent="RBX2027"><Properties><string name="Name">GameMain</string><bool name="Disabled">true</bool><ProtectedString name="Source">-- GameMain (Script dans ServerScriptService)
 -- Démarre tout le jeu : attend que HotelBuilder ait construit l'hôtel, enregistre les services,
 -- les branche sur les objets du monde, puis lance les nuits.
 --
@@ -10026,7 +10880,752 @@ for name in pairs(pending) do
 end
 
 G.Svc.Night.Run()
-</ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX14"><Properties><string name="Name">StarterPlayer</string><token name="CameraMode">1</token></Properties><Item class="StarterPlayerScripts" referent="RBX13"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX32"><Properties><string name="Name">GuestAnimator</string><ProtectedString name="Source">-- GuestAnimator (LocalScript dans StarterPlayer &gt; StarterPlayerScripts)
+</ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX14"><Properties><string name="Name">StarterPlayer</string><token name="CameraMode">1</token></Properties><Item class="StarterPlayerScripts" referent="RBX13"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX9006"><Properties><string name="Name">ModeLoader</string><ProtectedString name="Source">-- ModeLoader (LocalScript dans StarterPlayer &gt; StarterPlayerScripts)
+-- Allume les scripts du joueur selon le mode :
+--   Lobby -&gt; LobbyClient (écran Windows XP)
+--   Game  -&gt; les scripts du jeu (HUD, livre, caméras, PC, outils, effets...)
+-- Les scripts concernés sont éteints au départ dans l'explorateur.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GameMode = require(ReplicatedStorage:WaitForChild("GameMode"))
+
+local GAME_SCRIPTS = {
+	"GuestAnimator", "ReceptionNotice", "HUD", "ToolController", "CardUI",
+	"RegistryUI", "CameraUI", "StationsUI", "PCDesktop", "Effects",
+}
+
+local scripts = script.Parent
+local lobbyOn, gameOn = false, false
+
+local function apply(mode)
+	if mode == "Game" then
+		if gameOn then
+			return
+		end
+		gameOn = true
+		for _, name in ipairs(GAME_SCRIPTS) do
+			local s = scripts:WaitForChild(name, 10)
+			if s then
+				s.Enabled = true
+			else
+				warn("[Terminus] Script joueur introuvable : " .. name)
+			end
+		end
+	else
+		if lobbyOn then
+			return
+		end
+		lobbyOn = true
+		local s = scripts:WaitForChild("LobbyClient", 10)
+		if s then
+			s.Enabled = true
+		end
+	end
+end
+
+apply(GameMode.Get())
+GameMode.OnChanged(apply)
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX9007"><Properties><string name="Name">LobbyClient</string><bool name="Disabled">true</bool><ProtectedString name="Source">-- LobbyClient (LocalScript dans StarterPlayer &gt; StarterPlayerScripts)
+-- Écran de lobby style Windows XP : bureau, fenêtre, groupe d'amis, barre des tâches, menu Démarrer.
+-- Éteint au départ : c'est ModeLoader qui l'allume quand le serveur est un lobby.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local Remote = ReplicatedStorage:WaitForChild("LobbyRemote")
+local Config = require(ReplicatedStorage:WaitForChild("LobbyConfig"))
+local GameMode = require(ReplicatedStorage:WaitForChild("GameMode"))
+
+pcall(function()
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, false)
+end)
+
+---------------------------------------------------------------------------
+-- Outils
+---------------------------------------------------------------------------
+local FONT = Enum.Font.SourceSans
+local FONT_B = Enum.Font.SourceSansBold
+
+local function new(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in pairs(props) do
+		o[k] = v
+	end
+	o.Parent = parent
+	return o
+end
+
+local function rgb(r, g, b)
+	return Color3.fromRGB(r, g, b)
+end
+
+local function gradient(obj, c0, c1, c2, rot)
+	local keys = { ColorSequenceKeypoint.new(0, c0) }
+	if c2 then
+		table.insert(keys, ColorSequenceKeypoint.new(0.5, c1))
+		table.insert(keys, ColorSequenceKeypoint.new(1, c2))
+	else
+		table.insert(keys, ColorSequenceKeypoint.new(1, c1))
+	end
+	new("UIGradient", { Color = ColorSequence.new(keys), Rotation = rot or 90 }, obj)
+end
+
+local function corner(obj, r)
+	new("UICorner", { CornerRadius = UDim.new(0, r) }, obj)
+end
+
+local function stroke(obj, color, th)
+	new("UIStroke", { Color = color, Thickness = th or 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, obj)
+end
+
+local function text(parent, props)
+	local t = {
+		BackgroundTransparency = 1,
+		Font = FONT,
+		TextSize = 16,
+		TextColor3 = rgb(0, 0, 0),
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}
+	for k, v in pairs(props) do
+		t[k] = v
+	end
+	return new("TextLabel", t, parent)
+end
+
+-- Bouton XP (beige arrondi, survol orange)
+local function xpButton(parent, label, size, pos, onClick)
+	local b = new("TextButton", {
+		Text = label,
+		Font = FONT,
+		TextSize = 16,
+		TextColor3 = rgb(0, 0, 0),
+		Size = size,
+		Position = pos,
+		AutoButtonColor = false,
+		BackgroundColor3 = rgb(245, 244, 238),
+	}, parent)
+	corner(b, 4)
+	local st = new("UIStroke", { Color = rgb(0, 60, 116), Thickness = 1 }, b)
+	gradient(b, rgb(255, 255, 255), rgb(236, 235, 230), rgb(214, 208, 197), 90)
+	b.MouseEnter:Connect(function()
+		st.Color = rgb(242, 160, 40)
+	end)
+	b.MouseLeave:Connect(function()
+		st.Color = rgb(0, 60, 116)
+	end)
+	b.MouseButton1Click:Connect(function()
+		if onClick then
+			onClick()
+		end
+	end)
+	return b
+end
+
+local function link(parent, label, pos, onClick)
+	local b = new("TextButton", {
+		Text = label,
+		Font = FONT,
+		TextSize = 16,
+		TextColor3 = rgb(33, 69, 190),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, -16, 0, 22),
+		Position = pos,
+		AutoButtonColor = false,
+	}, parent)
+	b.MouseEnter:Connect(function()
+		b.TextColor3 = rgb(80, 130, 240)
+		b.Font = FONT_B
+	end)
+	b.MouseLeave:Connect(function()
+		b.TextColor3 = rgb(33, 69, 190)
+		b.Font = FONT
+	end)
+	b.MouseButton1Click:Connect(onClick)
+	return b
+end
+
+---------------------------------------------------------------------------
+-- Écran + bureau (fond « colline verte »)
+---------------------------------------------------------------------------
+local gui = new("ScreenGui", {
+	Name = "XPLobby",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	DisplayOrder = 100,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, player:WaitForChild("PlayerGui"))
+
+local desktop = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(60, 140, 230), BorderSizePixel = 0 }, gui)
+gradient(desktop, rgb(40, 110, 220), rgb(150, 200, 245), nil, 90)
+for _, c in ipairs({ { 0.12, 0.12, 0.2, 0.07 }, { 0.5, 0.2, 0.26, 0.08 }, { 0.78, 0.1, 0.18, 0.06 }, { 0.33, 0.32, 0.15, 0.05 } }) do
+	local cl = new("Frame", {
+		Size = UDim2.fromScale(c[3], c[4]),
+		Position = UDim2.fromScale(c[1], c[2]),
+		BackgroundColor3 = rgb(255, 255, 255),
+		BackgroundTransparency = 0.25,
+		BorderSizePixel = 0,
+	}, desktop)
+	corner(cl, 60)
+end
+local hill2 = new("Frame", { Size = UDim2.fromScale(1.6, 1), Position = UDim2.fromScale(0.3, 0.68), BackgroundColor3 = rgb(70, 160, 50), BorderSizePixel = 0 }, desktop)
+corner(hill2, 600)
+gradient(hill2, rgb(110, 190, 70), rgb(50, 130, 40), nil, 90)
+local hill = new("Frame", { Size = UDim2.fromScale(2.1, 1.1), Position = UDim2.fromScale(-0.7, 0.74), BackgroundColor3 = rgb(80, 175, 50), BorderSizePixel = 0 }, desktop)
+corner(hill, 700)
+gradient(hill, rgb(120, 200, 70), rgb(40, 120, 35), nil, 90)
+
+-- Icônes du bureau
+local windowFrame -- défini plus bas
+local openWindow
+
+local function desktopIcon(emoji, label, row, onOpen)
+	local holder = new("TextButton", {
+		Text = "",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(86, 84),
+		Position = UDim2.fromOffset(14, 14 + (row - 1) * 92),
+		AutoButtonColor = false,
+	}, desktop)
+	text(holder, { Text = emoji, TextSize = 40, Size = UDim2.new(1, 0, 0, 50), TextXAlignment = Enum.TextXAlignment.Center })
+	text(holder, {
+		Text = label,
+		TextColor3 = rgb(255, 255, 255),
+		TextStrokeTransparency = 0.4,
+		TextStrokeColor3 = rgb(0, 20, 80),
+		TextSize = 15,
+		Size = UDim2.new(1, 0, 0, 30),
+		Position = UDim2.fromOffset(0, 52),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextWrapped = true,
+	})
+	local last = 0
+	holder.MouseButton1Click:Connect(function()
+		holder.BackgroundTransparency = 0.7
+		holder.BackgroundColor3 = rgb(40, 90, 210)
+		if os.clock() - last &lt; 0.5 and onOpen then
+			onOpen()
+		end
+		last = os.clock()
+		task.delay(0.6, function()
+			holder.BackgroundTransparency = 1
+		end)
+	end)
+end
+
+---------------------------------------------------------------------------
+-- Boîte de message XP
+---------------------------------------------------------------------------
+local function messageBox(title, body)
+	local shade = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(0, 0, 0), BackgroundTransparency = 0.6, ZIndex = 50, Active = true }, gui)
+	local box = new("Frame", {
+		Size = UDim2.fromOffset(380, 160),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = rgb(236, 233, 216),
+		BorderSizePixel = 0,
+		ZIndex = 51,
+	}, shade)
+	corner(box, 6)
+	stroke(box, rgb(0, 60, 200), 3)
+	local bar = new("Frame", { Size = UDim2.new(1, 0, 0, 28), BackgroundColor3 = rgb(0, 84, 227), BorderSizePixel = 0, ZIndex = 52 }, box)
+	corner(bar, 6)
+	gradient(bar, rgb(61, 149, 255), rgb(0, 88, 238), rgb(0, 70, 200), 90)
+	text(bar, { Text = title, Font = FONT_B, TextColor3 = rgb(255, 255, 255), TextSize = 17, Size = UDim2.new(1, -40, 1, 0), Position = UDim2.fromOffset(10, 0), ZIndex = 53 })
+	local icon = new("Frame", { Size = UDim2.fromOffset(38, 38), Position = UDim2.fromOffset(18, 46), BackgroundColor3 = rgb(210, 40, 30), BorderSizePixel = 0, ZIndex = 52 }, box)
+	corner(icon, 19)
+	text(icon, { Text = "✕", Font = FONT_B, TextSize = 24, TextColor3 = rgb(255, 255, 255), Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 53 })
+	text(box, { Text = body, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, -90, 0, 70), Position = UDim2.fromOffset(70, 42), ZIndex = 52 })
+	local ok = xpButton(box, "OK", UDim2.fromOffset(86, 26), UDim2.new(0.5, -43, 1, -38), function()
+		shade:Destroy()
+	end)
+	ok.ZIndex = 53
+end
+
+---------------------------------------------------------------------------
+-- Fenêtre principale
+---------------------------------------------------------------------------
+local W, H = 780, 480
+local win = new("Frame", {
+	Name = "Window",
+	Size = UDim2.fromOffset(W, H),
+	Position = UDim2.new(0.5, -W / 2, 0.5, -H / 2 - 20),
+	BackgroundColor3 = rgb(236, 233, 216),
+	BorderSizePixel = 0,
+	ZIndex = 5,
+}, gui)
+windowFrame = win
+corner(win, 8)
+stroke(win, rgb(0, 60, 200), 3)
+
+local titleBar = new("Frame", { Size = UDim2.new(1, 0, 0, 32), BackgroundColor3 = rgb(0, 84, 227), BorderSizePixel = 0, ZIndex = 6, Active = true }, win)
+corner(titleBar, 8)
+gradient(titleBar, rgb(61, 149, 255), rgb(0, 88, 238), rgb(0, 66, 190), 90)
+text(titleBar, { Text = "🏨", TextSize = 20, Size = UDim2.fromOffset(28, 32), Position = UDim2.fromOffset(8, 0), ZIndex = 7 })
+text(titleBar, { Text = Config.GameName .. " — Hôtel de nuit", Font = FONT_B, TextSize = 18, TextColor3 = rgb(255, 255, 255), Size = UDim2.new(1, -140, 1, 0), Position = UDim2.fromOffset(38, 0), ZIndex = 7 })
+
+local function captionButton(label, x, color, onClick)
+	local b = new("TextButton", {
+		Text = label,
+		Font = FONT_B,
+		TextSize = 16,
+		TextColor3 = rgb(255, 255, 255),
+		Size = UDim2.fromOffset(26, 24),
+		Position = UDim2.new(1, x, 0, 4),
+		BackgroundColor3 = color,
+		AutoButtonColor = true,
+		ZIndex = 7,
+	}, titleBar)
+	corner(b, 4)
+	stroke(b, rgb(255, 255, 255), 1)
+	b.MouseButton1Click:Connect(onClick)
+	return b
+end
+captionButton("–", -92, rgb(40, 110, 240), function()
+	win.Visible = false
+end)
+captionButton("▢", -62, rgb(40, 110, 240), function()
+	win.Position = UDim2.new(0.5, -W / 2, 0.5, -H / 2 - 20)
+end)
+captionButton("✕", -32, rgb(214, 70, 40), function()
+	win.Visible = false
+end)
+
+-- déplacer la fenêtre
+do
+	local dragging, startPos, startMouse
+	titleBar.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			startMouse = input.Position
+			startPos = win.Position
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local d = input.Position - startMouse
+			win.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end)
+end
+
+-- panneau de gauche (tâches)
+local left = new("Frame", { Size = UDim2.new(0, 210, 1, -32), Position = UDim2.fromOffset(0, 32), BackgroundColor3 = rgb(123, 162, 231), BorderSizePixel = 0, ZIndex = 6 }, win)
+gradient(left, rgb(123, 162, 231), rgb(99, 113, 214), nil, 90)
+
+local function taskBox(title, y, h)
+	local box = new("Frame", { Size = UDim2.new(1, -20, 0, h), Position = UDim2.fromOffset(10, y), BackgroundColor3 = rgb(214, 223, 247), BorderSizePixel = 0, ZIndex = 7 }, left)
+	corner(box, 6)
+	local head = new("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundColor3 = rgb(255, 255, 255), BorderSizePixel = 0, ZIndex = 8 }, box)
+	corner(head, 6)
+	gradient(head, rgb(255, 255, 255), rgb(198, 211, 247), nil, 0)
+	text(head, { Text = title, Font = FONT_B, TextColor3 = rgb(33, 69, 190), TextSize = 16, Size = UDim2.new(1, -10, 1, 0), Position = UDim2.fromOffset(10, 0), ZIndex = 9 })
+	local body = new("Frame", { Size = UDim2.new(1, 0, 1, -28), Position = UDim2.fromOffset(8, 28), BackgroundTransparency = 1, ZIndex = 8 }, box)
+	return body
+end
+
+-- zone de contenu
+local content = new("Frame", { Size = UDim2.new(1, -210, 1, -32), Position = UDim2.fromOffset(210, 32), BackgroundColor3 = rgb(255, 255, 255), BorderSizePixel = 0, ZIndex = 6, ClipsDescendants = true }, win)
+
+local homeView = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 7 }, content)
+local groupView = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 7, Visible = false }, content)
+
+---------------------------------------------------------------------------
+-- Vue accueil
+---------------------------------------------------------------------------
+text(homeView, { Text = "Que voulez-vous faire ?", Font = FONT_B, TextSize = 26, TextColor3 = rgb(0, 48, 150), Size = UDim2.new(1, -30, 0, 36), Position = UDim2.fromOffset(20, 14), ZIndex = 8 })
+text(homeView, { Text = "Joue seul ou crée un groupe et partage le code à tes amis.", TextSize = 16, TextColor3 = rgb(70, 70, 70), Size = UDim2.new(1, -30, 0, 22), Position = UDim2.fromOffset(20, 50), ZIndex = 8 })
+
+local joinBox = new("TextBox", {
+	Text = "",
+	PlaceholderText = "CODE",
+	Font = FONT_B,
+	TextSize = 20,
+	ClearTextOnFocus = false,
+	Size = UDim2.fromOffset(110, 30),
+	Position = UDim2.fromOffset(20, 96),
+	BackgroundColor3 = rgb(255, 255, 255),
+	TextColor3 = rgb(0, 0, 0),
+	ZIndex = 8,
+	MaxVisibleGraphemes = 6,
+}, homeView)
+stroke(joinBox, rgb(127, 157, 185), 1)
+joinBox:GetPropertyChangedSignal("Text"):Connect(function()
+	local t = string.upper(string.gsub(joinBox.Text, "[^%w]", ""))
+	if #t &gt; 6 then
+		t = string.sub(t, 1, 6)
+	end
+	if t ~= joinBox.Text then
+		joinBox.Text = t
+	end
+end)
+local function doJoin()
+	if #joinBox.Text &gt; 0 then
+		Remote:FireServer("Join", joinBox.Text)
+	end
+end
+xpButton(homeView, "Rejoindre", UDim2.fromOffset(100, 30), UDim2.fromOffset(140, 96), doJoin).ZIndex = 8
+xpButton(homeView, "Créer un groupe", UDim2.fromOffset(150, 30), UDim2.fromOffset(255, 96), function()
+	Remote:FireServer("Create")
+end).ZIndex = 8
+
+text(homeView, { Text = "Groupes ouverts", Font = FONT_B, TextSize = 18, TextColor3 = rgb(0, 48, 150), Size = UDim2.new(1, -30, 0, 24), Position = UDim2.fromOffset(20, 146), ZIndex = 8 })
+local listFrame = new("ScrollingFrame", {
+	Size = UDim2.new(1, -40, 1, -230),
+	Position = UDim2.fromOffset(20, 174),
+	BackgroundColor3 = rgb(255, 255, 255),
+	BorderSizePixel = 0,
+	ScrollBarThickness = 8,
+	CanvasSize = UDim2.fromOffset(0, 0),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ZIndex = 8,
+}, homeView)
+stroke(listFrame, rgb(127, 157, 185), 1)
+new("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, listFrame)
+local emptyLabel = text(listFrame, { Text = "  Aucun groupe ouvert pour le moment.", TextColor3 = rgb(120, 120, 120), Size = UDim2.new(1, 0, 0, 28), ZIndex = 9 })
+
+local function refreshList(items)
+	for _, c in ipairs(listFrame:GetChildren()) do
+		if c:IsA("TextButton") then
+			c:Destroy()
+		end
+	end
+	emptyLabel.Visible = #items == 0
+	for i, g in ipairs(items) do
+		local row = new("TextButton", {
+			Text = "",
+			Size = UDim2.new(1, 0, 0, 30),
+			BackgroundColor3 = (i % 2 == 0) and rgb(240, 244, 255) or rgb(255, 255, 255),
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			LayoutOrder = i,
+			ZIndex = 9,
+		}, listFrame)
+		text(row, { Text = "👥  Groupe de " .. g.Host, Size = UDim2.new(0.6, 0, 1, 0), Position = UDim2.fromOffset(8, 0), ZIndex = 10 })
+		text(row, { Text = g.Count .. "/" .. g.Max .. "   " .. g.Code, Font = FONT_B, Size = UDim2.new(0.4, -10, 1, 0), Position = UDim2.fromScale(0.6, 0), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 10 })
+		row.MouseEnter:Connect(function()
+			row.BackgroundColor3 = rgb(49, 106, 197)
+		end)
+		row.MouseLeave:Connect(function()
+			row.BackgroundColor3 = (i % 2 == 0) and rgb(240, 244, 255) or rgb(255, 255, 255)
+		end)
+		row.MouseButton1Click:Connect(function()
+			Remote:FireServer("Join", g.Code)
+		end)
+	end
+end
+
+xpButton(homeView, "Actualiser", UDim2.fromOffset(100, 28), UDim2.new(1, -120, 1, -44), function()
+	Remote:FireServer("List")
+end).ZIndex = 8
+xpButton(homeView, "Jouer en solo", UDim2.fromOffset(130, 28), UDim2.new(0, 20, 1, -44), function()
+	Remote:FireServer("Solo")
+end).ZIndex = 8
+
+---------------------------------------------------------------------------
+-- Vue groupe
+---------------------------------------------------------------------------
+text(groupView, { Text = "Ton groupe", Font = FONT_B, TextSize = 26, TextColor3 = rgb(0, 48, 150), Size = UDim2.new(1, -30, 0, 36), Position = UDim2.fromOffset(20, 14), ZIndex = 8 })
+local codeLabel = text(groupView, { Text = "Code : ----", Font = Enum.Font.Code, TextSize = 30, TextColor3 = rgb(180, 60, 0), Size = UDim2.new(1, -30, 0, 36), Position = UDim2.fromOffset(20, 52), ZIndex = 8 })
+text(groupView, { Text = "Donne ce code à tes amis : ils le tapent dans « Rejoindre ».", TextSize = 15, TextColor3 = rgb(80, 80, 80), Size = UDim2.new(1, -30, 0, 20), Position = UDim2.fromOffset(20, 90), ZIndex = 8 })
+
+local memberFrame = new("Frame", { Size = UDim2.new(1, -40, 0, 196), Position = UDim2.fromOffset(20, 120), BackgroundColor3 = rgb(255, 255, 255), BorderSizePixel = 0, ZIndex = 8 }, groupView)
+stroke(memberFrame, rgb(127, 157, 185), 1)
+new("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, memberFrame)
+
+local startBtn = xpButton(groupView, "▶  Lancer la partie", UDim2.fromOffset(190, 36), UDim2.new(0, 20, 1, -54), function()
+	Remote:FireServer("Start")
+end)
+startBtn.ZIndex = 8
+startBtn.TextSize = 19
+local waitLabel = text(groupView, { Text = "En attente de l'hôte…", TextColor3 = rgb(90, 90, 90), Size = UDim2.fromOffset(250, 36), Position = UDim2.new(0, 20, 1, -54), ZIndex = 8, Visible = false })
+xpButton(groupView, "Quitter le groupe", UDim2.fromOffset(150, 36), UDim2.new(1, -170, 1, -54), function()
+	Remote:FireServer("Leave")
+end).ZIndex = 8
+
+local currentGroup
+local function showGroup(st)
+	currentGroup = st
+	homeView.Visible = st == nil
+	groupView.Visible = st ~= nil
+	if not st then
+		Remote:FireServer("List")
+		return
+	end
+	codeLabel.Text = "Code : " .. st.Code
+	local isHost = st.HostId == player.UserId
+	startBtn.Visible = isHost
+	waitLabel.Visible = not isHost
+	for _, c in ipairs(memberFrame:GetChildren()) do
+		if c:IsA("Frame") then
+			c:Destroy()
+		end
+	end
+	for i = 1, st.Max do
+		local m = st.Members[i]
+		local row = new("Frame", { Size = UDim2.new(1, 0, 0, 46), BackgroundColor3 = (i % 2 == 0) and rgb(240, 244, 255) or rgb(255, 255, 255), BorderSizePixel = 0, LayoutOrder = i, ZIndex = 9 }, memberFrame)
+		if m then
+			local img = new("ImageLabel", { Size = UDim2.fromOffset(38, 38), Position = UDim2.fromOffset(6, 4), BackgroundColor3 = rgb(200, 215, 245), BorderSizePixel = 0, ZIndex = 10 }, row)
+			stroke(img, rgb(127, 157, 185), 1)
+			task.spawn(function()
+				local ok, url = pcall(function()
+					return Players:GetUserThumbnailAsync(m.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size48x48)
+				end)
+				if ok and img.Parent then
+					img.Image = url
+				end
+			end)
+			local nm = m.Name
+			if m.UserId == st.HostId then
+				nm = "👑 " .. nm .. "  (hôte)"
+			end
+			text(row, { Text = nm, Font = FONT_B, TextSize = 18, Size = UDim2.new(1, -60, 1, 0), Position = UDim2.fromOffset(52, 0), ZIndex = 10 })
+		else
+			text(row, { Text = "Place libre — en attente d'un ami…", TextColor3 = rgb(140, 140, 140), TextSize = 16, Size = UDim2.new(1, -60, 1, 0), Position = UDim2.fromOffset(52, 0), ZIndex = 10 })
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Panneau de gauche : liens
+---------------------------------------------------------------------------
+local tasks = taskBox("Jeu en groupe", 14, 118)
+link(tasks, "➕  Créer un groupe", UDim2.fromOffset(0, 2), function()
+	Remote:FireServer("Create")
+end)
+link(tasks, "🔑  Rejoindre avec un code", UDim2.fromOffset(0, 28), function()
+	if currentGroup then
+		Remote:FireServer("Leave")
+	end
+	joinBox:CaptureFocus()
+end)
+link(tasks, "🕹  Jouer en solo", UDim2.fromOffset(0, 54), function()
+	Remote:FireServer("Solo")
+end)
+
+local details = taskBox("Détails", 146, 110)
+text(details, { Text = "Joueur :", Font = FONT_B, TextSize = 14, Size = UDim2.new(1, 0, 0, 18), TextColor3 = rgb(33, 69, 190), ZIndex = 9 })
+text(details, { Text = player.DisplayName, TextSize = 16, Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 18), ZIndex = 9 })
+text(details, { Text = Config.GameName .. "\nVersion 1.987 — " .. Config.MaxGroup .. " joueurs max", TextSize = 14, TextColor3 = rgb(60, 60, 60), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, 0, 0, 44), Position = UDim2.fromOffset(0, 42), ZIndex = 9 })
+
+---------------------------------------------------------------------------
+-- Barre des tâches + Démarrer
+---------------------------------------------------------------------------
+local taskbar = new("Frame", { Size = UDim2.new(1, 0, 0, 40), Position = UDim2.new(0, 0, 1, -40), BackgroundColor3 = rgb(36, 94, 220), BorderSizePixel = 0, ZIndex = 20 }, gui)
+gradient(taskbar, rgb(60, 130, 245), rgb(36, 94, 220), rgb(30, 80, 200), 90)
+
+local startMenu = new("Frame", { Size = UDim2.fromOffset(300, 320), Position = UDim2.new(0, 0, 1, -360), BackgroundColor3 = rgb(255, 255, 255), BorderSizePixel = 0, Visible = false, ZIndex = 30 }, gui)
+corner(startMenu, 8)
+stroke(startMenu, rgb(0, 60, 200), 2)
+local smHead = new("Frame", { Size = UDim2.new(1, 0, 0, 56), BackgroundColor3 = rgb(0, 84, 227), BorderSizePixel = 0, ZIndex = 31 }, startMenu)
+corner(smHead, 8)
+gradient(smHead, rgb(30, 110, 245), rgb(0, 70, 200), nil, 90)
+text(smHead, { Text = "👤", TextSize = 32, Size = UDim2.fromOffset(50, 56), Position = UDim2.fromOffset(8, 0), ZIndex = 32 })
+text(smHead, { Text = player.DisplayName, Font = FONT_B, TextSize = 20, TextColor3 = rgb(255, 255, 255), Size = UDim2.new(1, -70, 1, 0), Position = UDim2.fromOffset(60, 0), ZIndex = 32 })
+
+local function menuItem(label, y, onClick)
+	local b = new("TextButton", {
+		Text = "   " .. label,
+		Font = FONT,
+		TextSize = 19,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.new(1, -16, 0, 40),
+		Position = UDim2.fromOffset(8, y),
+		BackgroundTransparency = 1,
+		TextColor3 = rgb(0, 0, 0),
+		AutoButtonColor = false,
+		ZIndex = 32,
+	}, startMenu)
+	b.MouseEnter:Connect(function()
+		b.BackgroundTransparency = 0
+		b.BackgroundColor3 = rgb(49, 106, 197)
+		b.TextColor3 = rgb(255, 255, 255)
+	end)
+	b.MouseLeave:Connect(function()
+		b.BackgroundTransparency = 1
+		b.TextColor3 = rgb(0, 0, 0)
+	end)
+	b.MouseButton1Click:Connect(function()
+		startMenu.Visible = false
+		onClick()
+	end)
+end
+openWindow = function()
+	win.Visible = true
+end
+menuItem("🏨  Ouvrir le lobby", 66, openWindow)
+menuItem("➕  Créer un groupe", 108, function()
+	openWindow()
+	Remote:FireServer("Create")
+end)
+menuItem("🕹  Jouer en solo", 150, function()
+	Remote:FireServer("Solo")
+end)
+menuItem("❓  À propos", 192, function()
+	messageBox("À propos", Config.GameName .. " — lobby.\nCrée un groupe, partage le code, puis lance la partie.")
+end)
+
+local startBtnTb = new("TextButton", {
+	Text = "  démarrer",
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 24,
+	TextColor3 = rgb(255, 255, 255),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Size = UDim2.fromOffset(130, 40),
+	BackgroundColor3 = rgb(56, 160, 56),
+	AutoButtonColor = true,
+	ZIndex = 21,
+}, taskbar)
+corner(startBtnTb, 14)
+gradient(startBtnTb, rgb(96, 200, 90), rgb(48, 150, 48), rgb(36, 120, 36), 90)
+text(startBtnTb, { Text = "⊞", TextSize = 24, TextColor3 = rgb(255, 255, 255), Size = UDim2.fromOffset(34, 40), Position = UDim2.fromOffset(8, 0), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 22 })
+startBtnTb.Text = "          démarrer"
+startBtnTb.MouseButton1Click:Connect(function()
+	startMenu.Visible = not startMenu.Visible
+end)
+
+local winTab = new("TextButton", {
+	Text = "  🏨  " .. Config.GameName,
+	Font = FONT,
+	TextSize = 17,
+	TextColor3 = rgb(255, 255, 255),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Size = UDim2.fromOffset(230, 30),
+	Position = UDim2.fromOffset(146, 5),
+	BackgroundColor3 = rgb(60, 120, 230),
+	AutoButtonColor = true,
+	ZIndex = 21,
+}, taskbar)
+corner(winTab, 5)
+stroke(winTab, rgb(20, 60, 160), 1)
+winTab.MouseButton1Click:Connect(function()
+	win.Visible = not win.Visible
+end)
+
+local tray = new("Frame", { Size = UDim2.fromOffset(110, 40), Position = UDim2.new(1, -110, 0, 0), BackgroundColor3 = rgb(15, 140, 235), BorderSizePixel = 0, ZIndex = 21 }, taskbar)
+gradient(tray, rgb(24, 160, 245), rgb(12, 120, 215), nil, 90)
+local clock = text(tray, { Text = "22:00", TextColor3 = rgb(255, 255, 255), TextSize = 18, Size = UDim2.new(1, -10, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 22 })
+text(tray, { Text = "🔊", TextSize = 18, Size = UDim2.fromOffset(30, 40), Position = UDim2.fromOffset(8, 0), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 22 })
+task.spawn(function()
+	while gui.Parent do
+		clock.Text = os.date("%H:%M")
+		task.wait(1)
+	end
+end)
+
+desktopIcon("🖥️", "Poste de travail", 1, function()
+	messageBox("Poste de travail", "Accès refusé. Il fait trop sombre dans l'hôtel…")
+end)
+desktopIcon("🏨", "Terminus 1987", 2, openWindow)
+desktopIcon("🗑️", "Corbeille", 3, function()
+	messageBox("Corbeille", "La corbeille contient 1 cassette VHS. Ne la regarde pas.")
+end)
+
+---------------------------------------------------------------------------
+-- Lancement : barre de chargement XP
+---------------------------------------------------------------------------
+local loader = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(0, 0, 0), BorderSizePixel = 0, Visible = false, ZIndex = 100, Active = true }, gui)
+text(loader, { Text = Config.GameName, Font = FONT_B, TextSize = 56, TextColor3 = rgb(255, 255, 255), Size = UDim2.new(1, 0, 0, 70), Position = UDim2.fromScale(0, 0.3), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 101 })
+text(loader, { Text = "Lancement de la partie…", TextSize = 22, TextColor3 = rgb(180, 200, 255), Size = UDim2.new(1, 0, 0, 30), Position = UDim2.new(0, 0, 0.3, 74), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 101 })
+local barBack = new("Frame", { Size = UDim2.fromOffset(260, 20), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.62), BackgroundColor3 = rgb(0, 0, 0), BorderSizePixel = 0, ZIndex = 101, ClipsDescendants = true }, loader)
+corner(barBack, 5)
+stroke(barBack, rgb(180, 180, 190), 2)
+local blocks = {}
+for i = 1, 3 do
+	local b = new("Frame", { Size = UDim2.fromOffset(18, 14), Position = UDim2.fromOffset(-60 + (i - 1) * 22, 3), BackgroundColor3 = rgb(40, 140, 255), BorderSizePixel = 0, ZIndex = 102 }, barBack)
+	gradient(b, rgb(150, 200, 255), rgb(30, 100, 230), nil, 90)
+	table.insert(blocks, b)
+end
+local launching = false
+local function setLaunching(on)
+	launching = on
+	loader.Visible = on
+	if on then
+		task.spawn(function()
+			local t = 0
+			while launching do
+				t += 1
+				for i, b in ipairs(blocks) do
+					b.Position = UDim2.fromOffset(((t * 8 + (i - 1) * 22) % 320) - 60, 3)
+				end
+				task.wait(0.03)
+			end
+		end)
+	end
+end
+
+---------------------------------------------------------------------------
+-- Réseau
+---------------------------------------------------------------------------
+Remote.OnClientEvent:Connect(function(action, a, b)
+	if action == "Group" then
+		showGroup(a)
+	elseif action == "List" then
+		refreshList(a)
+	elseif action == "Error" then
+		setLaunching(false)
+		messageBox(a, b)
+	elseif action == "Launching" then
+		setLaunching(true)
+	elseif action == "LaunchFailed" then
+		setLaunching(false)
+	end
+end)
+
+showGroup(nil)
+
+
+---------------------------------------------------------------------------
+-- Musique du lobby (LobbyConfig.Music vide = silence)
+---------------------------------------------------------------------------
+local lobbyMusic
+if Config.Music and Config.Music ~= "" then
+	lobbyMusic = Instance.new("Sound")
+	lobbyMusic.Name = "LobbyMusic"
+	lobbyMusic.SoundId = Config.Music
+	lobbyMusic.Volume = 0.4
+	lobbyMusic.Looped = true
+	lobbyMusic.Parent = game:GetService("SoundService")
+	lobbyMusic:Play()
+end
+
+---------------------------------------------------------------------------
+-- Partie lancée dans ce même serveur (test Studio) : on retire l'écran XP
+---------------------------------------------------------------------------
+GameMode.OnChanged(function(mode)
+	if mode ~= "Game" then
+		return
+	end
+	setLaunching(true)
+	if lobbyMusic then
+		local tw = game:GetService("TweenService"):Create(lobbyMusic, TweenInfo.new(1.5), { Volume = 0 })
+		tw:Play()
+		tw.Completed:Connect(function()
+			lobbyMusic:Destroy()
+		end)
+	end
+	task.spawn(function()
+		local t0 = os.clock()
+		while not player.Character and os.clock() - t0 &lt; 40 do
+			task.wait(0.2)
+		end
+		task.wait(1.5)
+		pcall(function()
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, true)
+		end)
+		launching = false
+		gui:Destroy()
+	end)
+end)
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX32"><Properties><string name="Name">GuestAnimator</string><bool name="Disabled">true</bool><ProtectedString name="Source">-- GuestAnimator (LocalScript dans StarterPlayer &gt; StarterPlayerScripts)
 -- Anime tous les clients (tag "Guest") côté joueur : marche avec balancement des bras et des
 -- jambes, respiration, poids qui bascule, regard qui suit le joueur, pied qui tape quand ils
 -- s'impatientent, et les gestes envoyés par le serveur (attribut Action).
@@ -10202,7 +11801,7 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 end)
-</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX12"><Properties><string name="Name">ReceptionNotice</string><ProtectedString name="Source">-- ReceptionNotice (LocalScript dans StarterPlayer &gt; StarterPlayerScripts)
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX12"><Properties><string name="Name">ReceptionNotice</string><bool name="Disabled">true</bool><ProtectedString name="Source">-- ReceptionNotice (LocalScript dans StarterPlayer &gt; StarterPlayerScripts)
 -- Affiche les messages de la réception (nouveau client, chambre attribuée)
 -- et le bandeau VHS « PLAY » avec la date.
 
@@ -10278,7 +11877,7 @@ notice.OnClientEvent:Connect(function(text)
 		end
 	end)
 end)
-</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX2028"><Properties><string name="Name">HUD</string><ProtectedString name="Source">-- HUD (LocalScript dans StarterPlayerScripts) : sécurité, horloge, argent, commandes, stocks,
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX2028"><Properties><string name="Name">HUD</string><bool name="Disabled">true</bool><ProtectedString name="Source">-- HUD (LocalScript dans StarterPlayerScripts) : sécurité, horloge, argent, commandes, stocks,
 -- postes, alertes, aide, écran à terre, pings et messages rapides.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10385,7 +11984,7 @@ Net.Event("PingShow").OnClientEvent:Connect(function(pos, who)
 		p:Destroy()
 	end)
 end)
-</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX2029"><Properties><string name="Name">ToolController</string><ProtectedString name="Source">-- ToolController (LocalScript) : ceinture d'outils 1-4 (sel, cloche, lampe, téléphone).
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX2029"><Properties><string name="Name">ToolController</string><bool name="Disabled">true</bool><ProtectedString name="Source">-- ToolController (LocalScript) : ceinture d'outils 1-4 (sel, cloche, lampe, téléphone).
 -- Touches 1-4 pour choisir, clic / bouton UTILISER pour agir. La lampe se MAINTIENT.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10565,7 +12164,525 @@ end)
 
 player:GetAttributeChangedSignal("Down"):Connect(stopHold)
 
-</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX2030"><Properties><string name="Name">RegistryUI</string><ProtectedString name="Source">-- RegistryUI (LocalScript) : fiche du client à la réception (Accepter / Refuser / Ticket),
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBXCARDUI01"><Properties><string name="Name">CardUI</string><bool name="Disabled">true</bool><ProtectedString name="Source">-- CardUI (LocalScript) : la CARTE du client (touche V au comptoir ; Echap pour fermer).
+-- Les clients humains ont une photo normale. Les monstres ont une photo qui ne ressemble pas
+-- vraiment à leur visage (sourire trop large, yeux vides, ombre...). Compare avec le client !
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local Debris = game:GetService("Debris")
+
+local Net = require(ReplicatedStorage:WaitForChild("Net"))
+local UIKit = require(ReplicatedStorage:WaitForChild("UIKit"))
+
+local PURPLE = Color3.fromRGB(88, 40, 160)
+local PAPER = Color3.fromRGB(246, 244, 250)
+local current -- { Gui, Name, Token }
+local tokenCounter = 0
+
+local function box(parent, size, pos, color, corner, props)
+	local f = UIKit.frame(parent, size, pos, color, 0, props)
+	if corner then
+		UIKit.new("UICorner", { CornerRadius = corner }, f)
+	end
+	return f
+end
+
+local function arcSmile(parent, cx, cy, width, depth, thick, color, n)
+	-- sourire dessiné avec des petits points (cx, cy, width en échelle du parent)
+	for i = 0, n do
+		local t = i / n
+		local x = cx - width / 2 + width * t
+		local y = cy + depth * (1 - (2 * t - 1) ^ 2) -- plus bas au milieu
+		box(parent, UDim2.fromScale(thick, thick * 1.3), UDim2.fromScale(x, y), color, UDim.new(1, 0), { AnchorPoint = Vector2.new(0.5, 0.5) })
+	end
+end
+
+local function teethRow(parent, cx, cy, width, count, h)
+	for i = 1, count do
+		local x = cx - width / 2 + width * (i - 0.5) / count
+		box(parent, UDim2.fromScale(width / count * 0.8, h), UDim2.fromScale(x, cy), Color3.fromRGB(240, 236, 220), nil, { AnchorPoint = Vector2.new(0.5, 0.5) })
+	end
+end
+
+local function eye(parent, x, y, w, h, iris, pupil, white)
+	local e = box(parent, UDim2.fromScale(w, h), UDim2.fromScale(x, y), white or Color3.new(1, 1, 1), UDim.new(1, 0), { AnchorPoint = Vector2.new(0.5, 0.5) })
+	UIKit.new("UIStroke", { Color = Color3.fromRGB(40, 30, 30), Thickness = 1 }, e)
+	local ir = box(e, UDim2.fromScale(0.55, 0.7), UDim2.fromScale(0.5, 0.5), iris, UDim.new(1, 0), { AnchorPoint = Vector2.new(0.5, 0.5) })
+	box(ir, UDim2.fromScale(pupil, pupil), UDim2.fromScale(0.5, 0.5), Color3.new(0, 0, 0), UDim.new(1, 0), { AnchorPoint = Vector2.new(0.5, 0.5) })
+	return e
+end
+
+-- Dessine le visage de la photo. card.Kind = "Normal" | "BadPhoto" | anomalie ; card.Sev = 1..3
+local function drawPhoto(photo, card)
+	local k = (card.Sev or 3) / 3
+	local kind = card.Kind or "Normal"
+	local skin = card.Skin or Color3.fromRGB(226, 176, 138)
+	local pale = (kind == "HollowEyes" or kind == "PaleBlank")
+	if pale then
+		skin = skin:Lerp(Color3.fromRGB(215, 222, 225), 0.55 * k + 0.2)
+	end
+	box(photo, UDim2.fromScale(1, 1), nil, Color3.fromRGB(150, 175, 210), nil)
+	box(photo, UDim2.fromScale(0.9, 0.35), UDim2.fromScale(0.05, 0.78), card.Shirt or Color3.fromRGB(60, 60, 75), UDim.new(0.4, 0)) -- épaules
+	box(photo, UDim2.fromScale(0.2, 0.2), UDim2.fromScale(0.4, 0.68), skin:Lerp(Color3.new(0, 0, 0), 0.1), nil) -- cou
+	local face = UIKit.new("Frame", { Name = "Face", BackgroundTransparency = 1, Size = UDim2.fromScale(0.62, 0.56), Position = UDim2.fromScale(0.19, 0.12), ClipsDescendants = false }, photo)
+	box(face, UDim2.fromScale(1, 1), nil, skin, UDim.new(0.42, 0))
+	box(face, UDim2.fromScale(1.04, 0.3), UDim2.fromScale(-0.02, -0.04), card.Hair or Color3.fromRGB(50, 34, 24), UDim.new(0.5, 0)) -- cheveux
+
+	local ink = Color3.fromRGB(70, 20, 24)
+	local features = UIKit.new("Frame", { Name = "Features", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, face)
+
+	if kind == "Normal" or kind == "BadPhoto" then
+		eye(features, 0.3, 0.42, 0.17, 0.1, Color3.fromRGB(70, 50, 40), 0.5)
+		eye(features, 0.7, 0.42, 0.17, 0.1, Color3.fromRGB(70, 50, 40), 0.5)
+		arcSmile(features, 0.5, 0.72, 0.3, 0.05, 0.04, ink, 6)
+	elseif kind == "WideGrin" or kind == "StretchedSmile" then
+		local w = 0.55 + 0.45 * k
+		eye(features, 0.3, 0.4, 0.2, 0.15, Color3.fromRGB(30, 30, 30), 0.12, Color3.fromRGB(250, 250, 240))
+		eye(features, 0.7, 0.4, 0.2, 0.15, Color3.fromRGB(30, 30, 30), 0.12, Color3.fromRGB(250, 250, 240))
+		local mouth = UIKit.new("Frame", { Name = "Mouth", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, features)
+		box(mouth, UDim2.fromScale(w, 0.12 + 0.12 * k), UDim2.fromScale(0.5, 0.76), Color3.fromRGB(25, 5, 8), UDim.new(0.5, 0), { AnchorPoint = Vector2.new(0.5, 0.5) })
+		teethRow(mouth, 0.5, 0.745, w * 0.92, 14, 0.07)
+		arcSmile(mouth, 0.5, 0.7, w + 0.1, 0.08 + 0.05 * k, 0.03, ink, 16)
+		if kind == "StretchedSmile" then
+			arcSmile(mouth, 0.5, 0.72, 1.1, 0.12, 0.025, ink, 18) -- jusqu'aux oreilles
+		end
+		if card.Sev &gt;= 2 then
+			TweenService:Create(mouth, TweenInfo.new(5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Size = UDim2.fromScale(1.12, 1.12), Position = UDim2.fromScale(-0.06, -0.03) }):Play()
+		end
+	elseif kind == "HollowEyes" then
+		for _, x in ipairs({ 0.3, 0.7 }) do
+			box(features, UDim2.fromScale(0.2, 0.2 * (0.6 + 0.4 * k)), UDim2.fromScale(x, 0.43), Color3.new(0, 0, 0), UDim.new(1, 0), { AnchorPoint = Vector2.new(0.5, 0.5) })
+		end
+		box(features, UDim2.fromScale(0.1, 0.11), UDim2.fromScale(0.5, 0.74), Color3.fromRGB(15, 4, 6), UDim.new(1, 0), { AnchorPoint = Vector2.new(0.5, 0.5) }) -- bouche ouverte, ronde
+	elseif kind == "PaleBlank" then
+		eye(features, 0.22, 0.5, 0.15, 0.1, Color3.fromRGB(200, 205, 210), 0.2, Color3.fromRGB(230, 234, 236)) -- yeux trop écartés
+		eye(features, 0.78, 0.46, 0.15, 0.1, Color3.fromRGB(200, 205, 210), 0.2, Color3.fromRGB(230, 234, 236))
+		box(features, UDim2.fromScale(0.32, 0.015), UDim2.fromScale(0.5, 0.74), Color3.fromRGB(110, 90, 90), nil, { AnchorPoint = Vector2.new(0.5, 0.5) }) -- pas de sourire
+	elseif kind == "RedEyes" or kind == "Fangs" then
+		eye(features, 0.3, 0.42, 0.18, 0.1, Color3.fromRGB(210, 20, 20), 0.2)
+		eye(features, 0.7, 0.42, 0.18, 0.1, Color3.fromRGB(210, 20, 20), 0.2)
+		arcSmile(features, 0.5, 0.72, 0.4, 0.07, 0.04, ink, 8)
+		box(features, UDim2.fromScale(0.05, 0.1 + 0.06 * k), UDim2.fromScale(0.4, 0.76), Color3.fromRGB(250, 248, 235), nil, { AnchorPoint = Vector2.new(0.5, 0) }) -- crocs
+		box(features, UDim2.fromScale(0.05, 0.1 + 0.06 * k), UDim2.fromScale(0.6, 0.76), Color3.fromRGB(250, 248, 235), nil, { AnchorPoint = Vector2.new(0.5, 0) })
+	elseif kind == "HalfDark" or kind == "TooManyShadows" then
+		eye(features, 0.3, 0.42, 0.17, 0.1, Color3.fromRGB(70, 50, 40), 0.5)
+		eye(features, 0.7, 0.42, 0.17, 0.1, Color3.fromRGB(70, 50, 40), 0.5)
+		arcSmile(features, 0.5, 0.72, 0.3, 0.05, 0.04, ink, 6)
+		local shade = box(face, UDim2.fromScale(0.5, 1), UDim2.fromScale(0.5, 0), Color3.new(0, 0, 0), UDim.new(0.42, 0))
+		shade.BackgroundTransparency = 0.7 - 0.5 * k
+		if kind == "TooManyShadows" then
+			eye(features, 0.5, 0.22, 0.12, 0.07, Color3.fromRGB(20, 20, 20), 0.3) -- un troisième œil
+		end
+	else -- SlidingFace : les traits ne sont pas à leur place
+		eye(features, 0.2, 0.55, 0.17, 0.1, Color3.fromRGB(70, 50, 40), 0.5)
+		eye(features, 0.58, 0.3, 0.17, 0.1, Color3.fromRGB(70, 50, 40), 0.5)
+		arcSmile(features, 0.35, 0.82, 0.3, 0.05, 0.04, ink, 6)
+		if card.Sev &gt;= 2 then
+			TweenService:Create(features, TweenInfo.new(4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Position = UDim2.fromScale(0.12, 0.05) }):Play()
+		end
+	end
+
+	if kind == "BadPhoto" then -- photo floue/granuleuse, mais le visage est normal
+		local blur = box(photo, UDim2.fromScale(1, 1), nil, Color3.new(1, 1, 1), nil)
+		blur.BackgroundTransparency = 0.7
+		for i = 1, 60 do
+			local g = box(photo, UDim2.fromScale(0.03, 0.03), UDim2.fromScale(math.random(), math.random()), Color3.fromRGB(90, 90, 90), nil)
+			g.BackgroundTransparency = 0.6
+		end
+	end
+end
+
+
+---------------------------------------------------------------------------
+-- Outils d'animation
+---------------------------------------------------------------------------
+local function blip(id, vol, speed)
+	local s = Instance.new("Sound")
+	s.SoundId = id
+	s.Volume = vol or 0.5
+	s.PlaybackSpeed = speed or 1
+	s.Parent = SoundService
+	s:Play()
+	Debris:AddItem(s, 4)
+end
+local SND_TICK, SND_PING, SND_BTN = "rbxasset://sounds/switch.wav", "rbxasset://sounds/electronicpingshort.wav", "rbxasset://sounds/button.wav"
+
+local function tw(obj, t, props, style, dir)
+	local tween = TweenService:Create(obj, TweenInfo.new(t, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props)
+	tween:Play()
+	return tween
+end
+
+local CYAN = Color3.fromRGB(90, 255, 240)
+local RED = Color3.fromRGB(255, 60, 50)
+local AMBER = Color3.fromRGB(255, 190, 60)
+local GREEN = Color3.fromRGB(110, 255, 140)
+
+-- Zone du visage (dans la photo) pour chaque mesure de l'analyse : { x, y } en échelle de la photo
+local REGION = {
+	["Symétrie"] = { 0.5, 0.4 }, ["Sourire"] = { 0.5, 0.53 }, ["Regard"] = { 0.5, 0.35 },
+	["Teint"] = { 0.5, 0.45 }, ["Contour"] = { 0.5, 0.2 },
+}
+
+local function alive(token)
+	return current ~= nil and current.Token == token and current.Gui.Parent ~= nil
+end
+
+local function close()
+	if current then
+		current.Gui:Destroy()
+		current = nil
+	end
+end
+
+local function brackets(photo, color)
+	local list = {}
+	for _, c in ipairs({ { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }) do
+		local b = UIKit.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(26, 26), AnchorPoint = Vector2.new(c[1], c[2]), Position = UDim2.fromScale(c[1] == 0 and 0.5 or 0.5, c[2] == 0 and 0.5 or 0.5), ZIndex = 20 }, photo)
+		UIKit.new("UIStroke", { Color = color, Thickness = 3 }, b)
+		table.insert(list, { b, c })
+	end
+	for _, e in ipairs(list) do
+		tw(e[1], 0.5, { Position = UDim2.new(e[2][1], e[2][1] == 0 and 4 or -4, e[2][2], e[2][2] == 0 and 4 or -4) }, Enum.EasingStyle.Back)
+	end
+	return list
+end
+
+local function scanLine(photo, color, passes, duration)
+	local line = box(photo, UDim2.new(1, 0, 0, 4), UDim2.fromScale(0, 0), color, nil, { ZIndex = 25 })
+	local glow = box(photo, UDim2.new(1, 0, 0, 26), UDim2.fromScale(0, 0), color, nil, { ZIndex = 24 })
+	glow.BackgroundTransparency = 0.8
+	local tinfo = TweenInfo.new(duration, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, passes - 1, true)
+	TweenService:Create(line, tinfo, { Position = UDim2.new(0, 0, 1, -4) }):Play()
+	TweenService:Create(glow, tinfo, { Position = UDim2.new(0, 0, 1, -26) }):Play()
+	return { line, glow }
+end
+
+local function targetRing(photo, region, color)
+	local r = UIKit.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(0.05, 0.05), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(region[1], region[2]), ZIndex = 30 }, photo)
+	UIKit.new("UICorner", { CornerRadius = UDim.new(1, 0) }, r)
+	UIKit.new("UIStroke", { Color = color, Thickness = 3 }, r)
+	tw(r, 0.4, { Size = UDim2.fromScale(0.42, 0.34) }, Enum.EasingStyle.Back)
+	TweenService:Create(r, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Size = UDim2.fromScale(0.34, 0.27) }):Play()
+	return r
+end
+
+-- Secousse d'un objet (écran qui craque)
+local function shake(obj, power, duration, token)
+	local base = obj.Position
+	local t0 = os.clock()
+	while os.clock() - t0 &lt; duration and alive(token) do
+		obj.Position = base + UDim2.fromOffset(math.random(-power, power), math.random(-power, power))
+		task.wait(0.03)
+	end
+	if obj.Parent then
+		obj.Position = base
+	end
+end
+
+-- Quand l'anomalie est confirmée, la photo "craque" : le visage tremble et la vraie forme apparaît 1 image
+local function corrupt(photo, token)
+	local face = photo:FindFirstChild("Face")
+	local overlay = box(photo, UDim2.fromScale(1, 1), nil, Color3.fromRGB(8, 0, 0), nil, { ZIndex = 40 })
+	overlay.BackgroundTransparency = 1
+	local fx = UIKit.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false, ZIndex = 41 }, photo)
+	for _, x in ipairs({ 0.34, 0.66 }) do
+		box(fx, UDim2.fromScale(0.2, 0.12), UDim2.fromScale(x, 0.36), Color3.new(0, 0, 0), UDim.new(1, 0), { AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 41 })
+		box(fx, UDim2.fromScale(0.05, 0.05), UDim2.fromScale(x, 0.36), Color3.new(1, 1, 1), UDim.new(1, 0), { AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 42 })
+	end
+	box(fx, UDim2.fromScale(0.8, 0.16), UDim2.fromScale(0.5, 0.58), Color3.fromRGB(20, 0, 0), UDim.new(0.5, 0), { AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 41 })
+	teethRow(fx, 0.5, 0.58, 0.74, 16, 0.12)
+	for _, d in ipairs(fx:GetDescendants()) do
+		if d:IsA("GuiObject") then
+			d.ZIndex = 42
+		end
+	end
+	for i = 1, 14 do
+		if not alive(token) then
+			return
+		end
+		if face then
+			face.Position = UDim2.fromScale(0.19 + (math.random() - 0.5) * 0.06, 0.12 + (math.random() - 0.5) * 0.04)
+		end
+		overlay.BackgroundTransparency = (i % 2 == 0) and 0.35 or 0.9
+		fx.Visible = (i == 5 or i == 9 or i == 12)
+		if fx.Visible then
+			blip(SND_BTN, 0.8, 0.35)
+		end
+		task.wait(0.06)
+	end
+	fx.Visible = false
+	overlay.BackgroundTransparency = 0.85
+	overlay.BackgroundColor3 = Color3.fromRGB(120, 0, 0)
+	if face then
+		face.Position = UDim2.fromScale(0.19, 0.12)
+	end
+end
+
+---------------------------------------------------------------------------
+-- La carte + l'analyse
+---------------------------------------------------------------------------
+local function verdictOf(analysis)
+	local sum, min = 0, 100
+	for _, m in ipairs(analysis or {}) do
+		sum += m.Value
+		min = math.min(min, m.Value)
+	end
+	local avg = #(analysis or {}) &gt; 0 and sum / #analysis or 0
+	if min &lt; 45 then
+		return "ANOMALIE", RED, avg
+	elseif avg &gt;= 85 and min &gt;= 70 then
+		return "COMPATIBLE", GREEN, avg
+	end
+	return "DOUTEUX", AMBER, avg
+end
+
+local function show(card)
+	close()
+	if not card then
+		return
+	end
+	tokenCounter += 1
+	local token = tokenCounter
+	local gui = UIKit.gui("CardGui", 35)
+	UIKit.freeMouse(gui)
+	current = { Gui = gui, Name = card.Name, Token = token }
+
+	local dim = box(gui, UDim2.fromScale(1, 1), nil, Color3.new(0, 0, 0), nil)
+	dim.BackgroundTransparency = 1
+	tw(dim, 0.4, { BackgroundTransparency = 0.45 })
+	local flash = box(gui, UDim2.fromScale(1, 1), nil, RED, nil, { ZIndex = 100 })
+	flash.BackgroundTransparency = 1
+	flash.Active = false
+
+	local vp = workspace.CurrentCamera.ViewportSize
+	local stage = UIKit.new("Frame", { Size = UDim2.fromOffset(900, 430), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45), BackgroundTransparency = 1 }, gui)
+	UIKit.new("UIScale", { Scale = math.clamp(math.min(vp.X / 960, vp.Y / 560), 0.45, 1.3) }, stage)
+
+	-- La carte entre en tournoyant
+	local cardF = box(stage, UDim2.fromOffset(540, 340), UDim2.new(0.5, 0, 1.6, 0), PURPLE, UDim.new(0, 22), { AnchorPoint = Vector2.new(0.5, 0.5), Rotation = 40 })
+	UIKit.new("UIStroke", { Color = Color3.fromRGB(30, 10, 60), Thickness = 3 }, cardF)
+	local cardScale = UIKit.new("UIScale", { Scale = 1 }, cardF)
+	local inner = box(cardF, UDim2.new(1, -24, 1, -24), UDim2.fromOffset(12, 12), PAPER, UDim.new(0, 14))
+	UIKit.label(inner, "CARTE DE TRANSPORT · TERMINUS 1987", UDim2.new(1, -60, 0, 26), UDim2.fromOffset(16, 8), { TextSize = 16, TextColor3 = PURPLE, Font = Enum.Font.SourceSansBold, TextXAlignment = Enum.TextXAlignment.Left })
+	UIKit.label(inner, ")))", UDim2.fromOffset(40, 26), UDim2.new(1, -52, 0, 8), { TextSize = 22, TextColor3 = PURPLE, Font = Enum.Font.SourceSansBold })
+	local photo = UIKit.new("Frame", { Size = UDim2.fromOffset(170, 210), Position = UDim2.fromOffset(18, 44), BackgroundColor3 = Color3.fromRGB(150, 175, 210), BorderSizePixel = 0, ClipsDescendants = true }, inner)
+	UIKit.new("UIStroke", { Color = Color3.fromRGB(60, 40, 100), Thickness = 2 }, photo)
+	drawPhoto(photo, card)
+	local dark, grey = Color3.fromRGB(30, 28, 40), Color3.fromRGB(110, 100, 130)
+	local function field(title, value, y, size)
+		UIKit.label(inner, title, UDim2.fromOffset(300, 16), UDim2.fromOffset(205, y), { TextSize = 12, TextColor3 = grey, TextXAlignment = Enum.TextXAlignment.Left })
+		UIKit.label(inner, value, UDim2.fromOffset(300, 30), UDim2.fromOffset(205, y + 14), { TextSize = size or 20, TextColor3 = dark, Font = size and Enum.Font.SourceSansBold or Enum.Font.Code, TextXAlignment = Enum.TextXAlignment.Left })
+	end
+	field("NOM", string.upper(card.Name or "?"), 48, 24)
+	field("N° DE CARTE", tostring(card.Num or "????"), 110)
+	field("VALABLE JUSQU'AU", tostring(card.Valid or "--/----"), 166)
+	UIKit.label(inner, "Compare la photo avec le vrai visage du client.", UDim2.new(1, -36, 0, 22), UDim2.new(0, 18, 1, -34), { TextSize = 15, TextColor3 = PURPLE, TextXAlignment = Enum.TextXAlignment.Left })
+
+	tw(cardF, 0.8, { Position = UDim2.new(0.5, 0, 0.5, 0), Rotation = -2 }, Enum.EasingStyle.Back)
+	blip(SND_TICK, 0.6, 0.7)
+
+	-- Panneau d'analyse (caché au début)
+	local panel = box(stage, UDim2.fromOffset(380, 420), UDim2.new(1.4, 0, 0.5, 0), Color3.fromRGB(10, 8, 18), UDim.new(0, 10), { AnchorPoint = Vector2.new(1, 0.5) })
+	local pStroke = UIKit.new("UIStroke", { Color = CYAN, Thickness = 2 }, panel)
+	panel.Visible = false
+	for i = 1, 40 do -- lignes de balayage CRT
+		local l = box(panel, UDim2.new(1, 0, 0, 1), UDim2.fromOffset(0, i * 10), Color3.new(1, 1, 1), nil, { ZIndex = 3 })
+		l.BackgroundTransparency = 0.93
+	end
+	local title = UIKit.label(panel, "ANALYSE BIOMÉTRIQUE", UDim2.new(1, -20, 0, 24), UDim2.fromOffset(12, 6), { TextSize = 20, TextColor3 = CYAN, Font = Enum.Font.Code, TextXAlignment = Enum.TextXAlignment.Left })
+	local sub = UIKit.label(panel, "", UDim2.new(1, -20, 0, 16), UDim2.fromOffset(12, 30), { TextSize = 12, TextColor3 = Color3.fromRGB(120, 200, 200), TextXAlignment = Enum.TextXAlignment.Left })
+
+	local refPhoto = UIKit.new("Frame", { Size = UDim2.fromOffset(120, 150), Position = UDim2.fromOffset(14, 56), BackgroundColor3 = Color3.fromRGB(150, 175, 210), BorderSizePixel = 0, ClipsDescendants = true }, panel)
+	UIKit.new("UIStroke", { Color = CYAN, Thickness = 2 }, refPhoto)
+	drawPhoto(refPhoto, { Kind = "Normal", Sev = 3, Skin = card.Skin, Hair = card.Hair })
+	UIKit.label(panel, "VISAGE DU CLIENT", UDim2.fromOffset(130, 16), UDim2.fromOffset(9, 208), { TextSize = 12, TextColor3 = CYAN })
+
+	local pct = UIKit.label(panel, "--%", UDim2.fromOffset(220, 70), UDim2.fromOffset(145, 62), { TextSize = 60, TextColor3 = Color3.fromRGB(200, 255, 250), Font = Enum.Font.Code })
+	local pctR = UIKit.label(panel, "--%", UDim2.fromOffset(220, 70), UDim2.fromOffset(145, 62), { TextSize = 60, TextColor3 = RED, Font = Enum.Font.Code, TextTransparency = 1 }) -- séparation RVB (glitch)
+	local pctC = UIKit.label(panel, "--%", UDim2.fromOffset(220, 70), UDim2.fromOffset(145, 62), { TextSize = 60, TextColor3 = CYAN, Font = Enum.Font.Code, TextTransparency = 1 })
+	pctR.ZIndex, pctC.ZIndex, pct.ZIndex = 4, 4, 5
+	UIKit.label(panel, "CORRESPONDANCE", UDim2.fromOffset(220, 16), UDim2.fromOffset(145, 132), { TextSize = 13, TextColor3 = Color3.fromRGB(120, 200, 200) })
+
+	local rows = {}
+	for i, m in ipairs(card.Analysis or {}) do
+		local y = 232 + (i - 1) * 27
+		UIKit.label(panel, m.Name, UDim2.fromOffset(100, 20), UDim2.fromOffset(14, y), { TextSize = 15, TextColor3 = Color3.fromRGB(180, 230, 225), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 5 })
+		local back = box(panel, UDim2.fromOffset(190, 14), UDim2.fromOffset(118, y + 3), Color3.fromRGB(30, 36, 44), nil, { ZIndex = 4 })
+		local fill = box(back, UDim2.fromScale(0, 1), nil, CYAN, nil, { ZIndex = 5 })
+		local val = UIKit.label(panel, "--", UDim2.fromOffset(60, 20), UDim2.fromOffset(312, y), { TextSize = 15, TextColor3 = CYAN, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+		rows[i] = { Fill = fill, Val = val, Data = m }
+	end
+	local verdict = UIKit.label(panel, "", UDim2.new(1, -20, 0, 34), UDim2.fromOffset(10, 374), { TextSize = 26, TextColor3 = CYAN, Font = Enum.Font.Code, ZIndex = 5 })
+
+	-- Boutons
+	local closeB = UIKit.button(stage, "Rendre la carte  [Echap]", UDim2.fromOffset(250, 40), UDim2.new(0.5, -140, 1, 14), close)
+	closeB.AnchorPoint = Vector2.new(0.5, 0)
+	local anaB = UIKit.button(stage, "ANALYSER LE VISAGE", UDim2.fromOffset(250, 40), UDim2.new(0.5, 140, 1, 14), nil, Color3.fromRGB(20, 80, 84))
+	anaB.AnchorPoint = Vector2.new(0.5, 0)
+	anaB.TextColor3 = CYAN
+
+	local running = false
+	anaB.MouseButton1Click:Connect(function()
+		if running or not alive(token) then
+			return
+		end
+		running = true
+		anaB.Visible = false
+		task.spawn(function()
+			blip(SND_PING, 0.6, 1.4)
+			-- la carte glisse à gauche, le panneau arrive
+			tw(cardF, 0.7, { Position = UDim2.new(0.26, 0, 0.5, 0), Rotation = 0 }, Enum.EasingStyle.Quint)
+			tw(cardScale, 0.7, { Scale = 0.82 }, Enum.EasingStyle.Quint)
+			panel.Visible = true
+			tw(panel, 0.7, { Position = UDim2.new(1, 0, 0.5, 0) }, Enum.EasingStyle.Quint)
+			task.wait(0.8)
+			if not alive(token) then return end
+
+			local bootLines = { "CONNEXION AU TERMINAL 1987...", "CHARGEMENT DU MODÈLE FACIAL...", "CALIBRAGE DES CAPTEURS..." }
+			for _, line in ipairs(bootLines) do
+				for n = 1, #line, 2 do
+					sub.Text = string.sub(line, 1, n) .. "_"
+					task.wait(0.012)
+				end
+				blip(SND_TICK, 0.25, 1.6)
+				task.wait(0.12)
+				if not alive(token) then return end
+			end
+			sub.Text = "ANALYSE EN COURS..."
+
+			local br1, br2 = brackets(photo, CYAN), brackets(refPhoto, CYAN)
+			local sc1 = scanLine(photo, CYAN, 3, 0.9)
+			local sc2 = scanLine(refPhoto, CYAN, 3, 0.9)
+
+			-- Mesures une par une
+			local hits = {}
+			for i, row in ipairs(rows) do
+				local target = row.Data.Value
+				local ok = target &gt;= 70
+				local col = target &gt;= 70 and GREEN or (target &gt;= 45 and AMBER or RED)
+				local steps = 14
+				for s = 1, steps do
+					if not alive(token) then return end
+					local v = math.floor(target * s / steps + (s &lt; steps and math.random(-9, 9) or 0))
+					v = math.clamp(v, 0, 100)
+					row.Val.Text = v .. "%"
+					row.Fill.Size = UDim2.fromScale(v / 100, 1)
+					row.Fill.BackgroundColor3 = CYAN:Lerp(col, s / steps)
+					row.Val.TextColor3 = CYAN:Lerp(col, s / steps)
+					if s % 3 == 0 then
+						blip(SND_TICK, 0.2, 1.2 + s / 20)
+					end
+					task.wait(0.035)
+				end
+				row.Val.Text = target .. "%"
+				if target &lt; 70 and REGION[row.Data.Name] then
+					local ring = targetRing(photo, REGION[row.Data.Name], target &gt;= 45 and AMBER or RED)
+					table.insert(hits, ring)
+					blip(SND_BTN, 0.5, target &gt;= 45 and 0.9 or 0.5)
+					if target &lt; 45 then
+						task.spawn(shake, panel, 3, 0.25, token)
+					end
+				end
+				task.wait(0.18)
+			end
+
+			-- Pourcentage global : compte en accéléré
+			local label, color, avg = verdictOf(card.Analysis)
+			for s = 1, 24 do
+				if not alive(token) then return end
+				local v = math.floor(avg * s / 24 + (s &lt; 24 and math.random(-12, 12) or 0))
+				v = math.clamp(v, 0, 100)
+				pct.Text, pctR.Text, pctC.Text = v .. "%", v .. "%", v .. "%"
+				task.wait(0.04)
+			end
+			local final = math.floor(avg + 0.5) .. "%"
+			pct.Text, pctR.Text, pctC.Text = final, final, final
+			for _, o in ipairs({ sc1[1], sc1[2], sc2[1], sc2[2] }) do
+				o:Destroy()
+			end
+
+			-- Verdict
+			pct.TextColor3 = color
+			pStroke.Color = color
+			title.TextColor3 = color
+			sub.Text = "ANALYSE TERMINÉE"
+			if label == "ANOMALIE" then
+				blip(SND_BTN, 1, 0.3)
+				flash.BackgroundTransparency = 0.45
+				tw(flash, 0.8, { BackgroundTransparency = 1 })
+				task.spawn(shake, stage, 9, 0.7, token)
+				task.spawn(corrupt, photo, token)
+				-- glitch du texte
+				local msg = "⚠ ANOMALIE DÉTECTÉE"
+				for i = 1, 22 do
+					if not alive(token) then return end
+					pctR.TextTransparency, pctC.TextTransparency = 0.2, 0.2
+					pctR.Position = UDim2.fromOffset(145 + math.random(-5, 5), 62 + math.random(-3, 3))
+					pctC.Position = UDim2.fromOffset(145 + math.random(-5, 5), 62 + math.random(-3, 3))
+					verdict.Text = (i % 3 == 0) and string.rep("█", #msg // 2) or msg
+					verdict.TextColor3 = (i % 2 == 0) and RED or Color3.new(1, 1, 1)
+					task.wait(0.05)
+				end
+				pctR.TextTransparency, pctC.TextTransparency = 1, 1
+				verdict.Text, verdict.TextColor3 = msg, RED
+				sub.Text = "CE VISAGE N'EST PAS LE SIEN."
+				-- le panneau pulse en rouge tant que la carte est ouverte
+				TweenService:Create(pStroke, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Thickness = 6 }):Play()
+				while alive(token) do
+					blip(SND_TICK, 0.25, 0.3)
+					tw(dim, 0.25, { BackgroundColor3 = Color3.fromRGB(40, 0, 0) })
+					task.wait(0.5)
+					tw(dim, 0.25, { BackgroundColor3 = Color3.new(0, 0, 0) })
+					task.wait(0.5)
+				end
+			elseif label == "DOUTEUX" then
+				blip(SND_PING, 0.5, 0.8)
+				verdict.Text = "? DOUTEUX ?"
+				verdict.TextColor3 = AMBER
+				sub.Text = "SIGNAUX CONTRADICTOIRES. REGARDE TOI-MÊME."
+				for i = 1, 8 do
+					if not alive(token) then return end
+					verdict.TextTransparency = (i % 2 == 0) and 0 or 0.6
+					task.wait(0.12)
+				end
+				verdict.TextTransparency = 0
+			else
+				blip(SND_PING, 0.7, 1.2)
+				verdict.Text = "✔ COMPATIBLE"
+				verdict.TextColor3 = GREEN
+				sub.Text = "AUCUNE ANOMALIE DÉTECTÉE."
+			end
+		end)
+	end)
+
+	-- petit tremblement d'entrée de la carte
+	task.delay(0.9, function()
+		if alive(token) then
+			shake(cardF, 2, 0.2, token)
+		end
+	end)
+end
+
+Net.Event("ShowCard").OnClientEvent:Connect(show)
+
+-- ferme la carte quand le client part / change
+Net.Event("GuestSheet").OnClientEvent:Connect(function(s)
+	if current and (not s or not s.Present or s.Name ~= current.Name) then
+		close()
+	end
+end)
+
+UserInputService.InputBegan:Connect(function(input)
+	if current and input.KeyCode == Enum.KeyCode.Escape then
+		close()
+	end
+end)
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX2030"><Properties><string name="Name">RegistryUI</string><bool name="Disabled">true</bool><ProtectedString name="Source">-- RegistryUI (LocalScript) : fiche du client à la réception (Accepter / Refuser / Ticket),
 -- registre des chambres et LIVRE DES MONSTRES (touche B).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10650,7 +12767,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		end
 	end
 end)
-</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX2031"><Properties><string name="Name">CameraUI</string><ProtectedString name="Source">-- CameraUI (LocalScript) : salle des caméras. Image noir et blanc + grain, pannes (SIGNAL PERDU),
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX2031"><Properties><string name="Name">CameraUI</string><bool name="Disabled">true</bool><ProtectedString name="Source">-- CameraUI (LocalScript) : salle des caméras. Image noir et blanc + grain, pannes (SIGNAL PERDU),
 -- redémarrage en maintenant le bouton, caméras de couloir selon les améliorations.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10893,7 +13010,7 @@ player:GetAttributeChangedSignal("Down"):Connect(function()
 		close()
 	end
 end)
-</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX2032"><Properties><string name="Name">StationsUI</string><ProtectedString name="Source">-- StationsUI (LocalScript) : PC de commande (boutique), cuisine (mini-jeu pizza), téléphone,
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX2032"><Properties><string name="Name">StationsUI</string><bool name="Disabled">true</bool><ProtectedString name="Source">-- StationsUI (LocalScript) : PC de commande (boutique), cuisine (mini-jeu pizza), téléphone,
 -- bilan de nuit (statistiques, améliorations, cassettes VHS) et lecteur de cassette.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11254,7 +13371,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		UIKit.CloseModal()
 	end
 end)
-</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX2033"><Properties><string name="Name">PCDesktop</string><ProtectedString name="Source">-- PCDesktop (LocalScript) : TOUT le jeu passe par l'ordinateur — interface rétro ultra réaliste (Terminus-OS, façon Windows XP).
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX2033"><Properties><string name="Name">PCDesktop</string><bool name="Disabled">true</bool><ProtectedString name="Source">-- PCDesktop (LocalScript) : TOUT le jeu passe par l'ordinateur — interface rétro ultra réaliste (Terminus-OS, façon Windows XP).
 --   Moniteur CRT beige (scanlines, vignettage, reflet, balayage) · BIOS · démarrage · ouverture de session · bureau · barre des tâches · menu démarrer
 --   Fenêtres XP (actives/inactives, réduire, agrandir, redimensionner, menus, barre d'état) · menus contextuels · boîtes de dialogue · bulles de notification
 --   Applications : Gestion (onglets) · Caméras · Téléphone · Cuisine · Livre des monstres · Cassettes · Bloc-notes
@@ -11506,6 +13623,9 @@ local function tabRegistry(p)
 	xpButton(p, "Demander le ticket de bus", UDim2.new(0.5, -20, 0, 34), function()
 		act:FireServer("Ticket")
 	end, UDim2.fromOffset(10, 206))
+	xpButton(p, "Demander la carte du client", UDim2.new(0.5, -20, 0, 34), function()
+		act:FireServer("Card")
+	end, UDim2.fromOffset(10, 286))
 	xpButton(p, "Refuser le client", UDim2.new(0.5, -20, 0, 34), function()
 		act:FireServer("Refuse")
 	end, UDim2.fromOffset(10, 246)).BackgroundColor3 = Color3.fromRGB(240, 190, 190)
@@ -13059,7 +15179,7 @@ Net.Event("OpenKitchen").OnClientEvent:Connect(function()
 	open("kitchen")
 end)
 
-</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX2034"><Properties><string name="Name">Effects</string><ProtectedString name="Source">-- Effects (LocalScript) : grain VHS, intro / échec de nuit, jumpscares, pluie, sons et musique.
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX2034"><Properties><string name="Name">Effects</string><bool name="Disabled">true</bool><ProtectedString name="Source">-- Effects (LocalScript) : grain VHS, intro / échec de nuit, jumpscares, pluie, sons et musique.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
