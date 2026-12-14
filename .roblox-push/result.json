@@ -1,0 +1,41 @@
+{
+  "id": "mxmuecmbd4wv",
+  "action": "publish",
+  "meta": null,
+  "ok": true,
+  "published": true,
+  "version": 696,
+  "versionType": "Published",
+  "universeId": "3982038893",
+  "placeId": "11131487129",
+  "kind": "rbxl",
+  "gameName": "[\ud83c\udf84] Throw For Eggs",
+  "autoProject": null,
+  "packs": [],
+  "packName": null,
+  "blender": null,
+  "voxel": null,
+  "steps": {
+    "prepare": {
+      "ok": true,
+      "detail": "rbxl: .roblox-push/game.rbxl"
+    },
+    "stage": {
+      "ok": true,
+      "detail": "0 pack(s): none"
+    },
+    "publish": {
+      "ok": true,
+      "detail": "version 696"
+    },
+    "store": {
+      "ok": true,
+      "detail": "11131487129/base.rbxl"
+    }
+  },
+  "luau": null,
+  "error": null,
+  "playUrl": "https://www.roblox.com/games/11131487129",
+  "runUrl": "https://github.com/SawAz135/Farm/actions/runs/49221011311",
+  "seconds": 7.8
+}
